@@ -1,0 +1,76 @@
+package tv.citylink.app
+
+import android.content.Context
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import tv.citylink.app.data.NetworkModule
+import tv.citylink.app.data.api.CityLinkApi
+import tv.citylink.app.local.Clock
+import tv.citylink.app.local.KareliaClient
+import tv.citylink.app.local.LocalApi
+import tv.citylink.app.local.LocalDb
+import tv.citylink.app.local.SyncEngine
+import tv.citylink.app.local.SyncScheduler
+
+/** Флейвор standalone: локальная SQLite + karelia.pro напрямую, сервер не используется вовсе. */
+fun createBackend(context: Context, scope: CoroutineScope): Backend = StandaloneBackend(context, scope)
+
+private class StandaloneBackend(context: Context, private val scope: CoroutineScope) : Backend {
+    private val clock = Clock()
+
+    override val okHttp: OkHttpClient = NetworkModule.okHttp(context.cacheDir).newBuilder()
+        .addInterceptor(ThumbFallback())
+        .build()
+
+    private val db = LocalDb(
+        BundledSQLiteDriver(),
+        context.getDatabasePath(DB_NAME).also { it.parentFile?.mkdirs() }.path,
+    )
+
+    // Две независимые очереди rate-limit: фон не тормозит открытие тайтла/каталог/поиск.
+    private val background = KareliaClient(okHttp)
+    private val interactive = KareliaClient(okHttp)
+    private val sync = SyncEngine(db, background, interactive, clock, scope)
+
+    /** Без сервера: обновление — `make apk-local-install` (adb). */
+    override val updateBaseUrl: String? = null
+    override val api: CityLinkApi = LocalApi(db, sync, interactive, clock)
+    override val description: String = "автономно · karelia.pro"
+    override val imageCacheBytes: Long = 2L * 1024 * 1024 * 1024
+    override val dataChanged: Flow<Unit> = sync.changed
+
+    override fun thumbUrl(site: String, hash: String): String? =
+        if (hash.isEmpty()) null else "http://$site.karelia.pro/uploads/images/thumbs/$hash"
+
+    override fun imageUrl(site: String, hash: String): String? =
+        if (hash.isEmpty()) null else "http://$site.karelia.pro/uploads/images/$hash"
+
+    /** Прокси нет — пути из LocalApi уже абсолютные. */
+    override fun absolute(path: String): String = path
+
+    override fun start() {
+        ProcessLifecycleOwner.get().lifecycle.addObserver(SyncScheduler(sync, scope, clock))
+    }
+
+    private companion object { const val DB_NAME = "citylink.db" }
+}
+
+/** Нет уменьшенного постера у источника — берём полный (как image-прокси сервера). */
+private class ThumbFallback : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val req = chain.request()
+        val resp = chain.proceed(req)
+        val path = req.url.encodedPath
+        if (resp.code != 404 || !path.contains(THUMBS)) return resp
+        resp.close()
+        val full = req.url.newBuilder().encodedPath(path.replace(THUMBS, "/uploads/images/")).build()
+        return chain.proceed(req.newBuilder().url(full).build())
+    }
+
+    private companion object { const val THUMBS = "/uploads/images/thumbs/" }
+}

@@ -1,0 +1,751 @@
+package tv.citylink.app.ui.player
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import tv.citylink.app.data.AppSettings
+import tv.citylink.app.data.ContentRepository
+import tv.citylink.app.data.Result
+import tv.citylink.app.data.SkipMode
+import tv.citylink.app.data.SkipRepository
+import tv.citylink.app.data.WatchRepository
+import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.domain.EpisodeLogic
+import tv.citylink.app.domain.ProgressLogic
+import tv.citylink.app.domain.SeekAccel
+import tv.citylink.app.domain.SkipAction
+import tv.citylink.app.domain.SkipLogic
+import tv.citylink.app.player.EngineError
+import tv.citylink.app.player.EngineListener
+import tv.citylink.app.player.EpisodeVoiceItem
+import tv.citylink.app.player.EpisodeVoicePlayback
+import tv.citylink.app.player.EpisodeVoiceState
+import tv.citylink.app.player.EpisodeVoiceStatus
+import tv.citylink.app.player.PlaybackEngine
+import tv.citylink.app.player.ProgressSaver
+import tv.citylink.app.player.VIDEO_FILE_EXTENSION
+import tv.citylink.app.ui.detail.code
+
+enum class PlayerKey { LEFT, RIGHT, UP, DOWN, ENTER, BACK, PLAY_PAUSE, NEXT, PREV }
+
+enum class PlayerButton(val label: String) {
+    PREV("⏮"), PLAY_PAUSE("⏯"), NEXT("⏭"), EPISODES("☰ Серии"), MONO("🔊 Моно"), SPEED("1.0×"),
+}
+
+/** Панель эпизодов (↑ в плеере). */
+data class PanelUi(val seasons: List<SeasonDto>, val seasonIndex: Int, val episodeIndex: Int, val currentEpisodeId: Int)
+
+/** Режим разметки заставки (↓ в плеере). */
+data class MarkUi(val step: MarkStep, val p1: Int, val p2: Int, val choice: MarkType, val positionSec: Int, val durationSec: Int)
+
+data class PlayerUiState(
+    val title: String = "",
+    val subtitle: String = "",
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val playing: Boolean = false,
+    val buffering: Boolean = true,
+    val controlsVisible: Boolean = false,
+    val focusedButton: PlayerButton? = null,
+    val buttons: List<PlayerButton> = listOf(PlayerButton.PLAY_PAUSE),
+    val error: String? = null,
+    val countdown: Int? = null,
+    val seekTarget: Long? = null,
+    val exit: Boolean = false,
+    val isSeries: Boolean = false,
+    val mono: Boolean = false,
+    val speed: Float = 1f,
+    val skipButton: String? = null,
+    val panel: PanelUi? = null,
+    val mark: MarkUi? = null,
+) {
+    val modalVisible: Boolean get() = error != null || countdown != null || panel != null || mark != null
+
+    val speedLabel: String get() =
+        if (speed % 1f == 0f) "%.1f".format(java.util.Locale.US, speed) else "%.2f".format(java.util.Locale.US, speed).trimEnd('0')
+}
+
+private val SPEEDS = listOf(1f, 1.25f, 1.5f, 0.75f)
+
+class PlayerViewModel(
+    private val contentId: Int,
+    private val startEpisodeId: Int,
+    private val contentRepo: ContentRepository,
+    private val watch: WatchRepository,
+    private val skip: SkipRepository,
+    private val settings: StateFlow<AppSettings>,
+    private val absolute: (String) -> String,
+    val engine: PlaybackEngine,
+    private val loadMono: suspend () -> Boolean = { false },
+    private val saveMono: suspend (Boolean) -> Unit = {},
+    /** Скоуп, переживающий экран: финальное сохранение в onCleared (вместо runBlocking на main). */
+    private val flushScope: CoroutineScope? = null,
+    private val voice: EpisodeVoiceState = EpisodeVoiceState.shared,
+) : ViewModel() {
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private var content: ContentDto? = null
+    private var episode: EpisodeDto? = null
+    private var monoOn = false
+
+    private var proxyUrl: String? = null
+    private var usingFallback = false
+    private var decoderRetries = 0
+    private var seekRepeat = 0
+    private var touchSeeking = false
+    private var markRepeat = 0
+    private var outroDone = false
+    private var markWasPlaying = false
+    private var skipAction: (() -> Unit)? = null
+    private val mark = SkipMarkState()
+    private var hideJob: Job? = null
+    private var countdownJob: Job? = null
+
+    /** Идёт смена серии: старое видео ещё в движке — тики/снимки позиции игнорируются. */
+    private var loading = false
+    private var loadJob: Job? = null
+    private var engineEpisodeId: Int? = null
+    private val isCurrentEpisodeLoaded: Boolean
+        get() = engineEpisodeId != null && engineEpisodeId == episode?.id
+    private val voiceOwner = Any()
+    private var voicePlayback: EpisodeVoicePlayback? = null
+
+    /** Позиции серий в этом сеансе (id → мс): возврат к серии и повтор после ошибки. */
+    private val sessionPositions = mutableMapOf<Int, Pair<Long, Long>>()
+
+    private val saver = ProgressSaver(
+        viewModelScope,
+        intervalMs = { settings.value.saveIntervalMs.toLong() },
+    ) { ep, pos, dur -> watch.saveProgress(contentId, ep, pos, dur) is Result.Ok }
+
+    private val seek = DeferredSeek(viewModelScope) { ms -> commitSeek(ms) }
+
+    init {
+        voice.claim(voiceOwner)
+        engine.attach(object : EngineListener {
+            override fun onBuffering(buffering: Boolean) {
+                if (isCurrentEpisodeLoaded) _state.update { it.copy(buffering = buffering) }
+            }
+            override fun onPlayingChanged(playing: Boolean) {
+                if (!isCurrentEpisodeLoaded) return
+                _state.update { it.copy(playing = playing) }
+                if (playing) {
+                    publishVoiceStatus(EpisodeVoiceStatus.PLAYING)
+                } else if (voicePlayback?.status == EpisodeVoiceStatus.PLAYING) {
+                    publishVoiceStatus(EpisodeVoiceStatus.PAUSED)
+                }
+                if (playing) { decoderRetries = 0; scheduleHide() }
+                else viewModelScope.launch { snapshot(false); saver.flush() }
+            }
+            override fun onEnded() {
+                if (isCurrentEpisodeLoaded) handleEnded()
+            }
+            override fun onError(error: EngineError) {
+                if (isCurrentEpisodeLoaded) handleError(error)
+            }
+            override fun onMediaNext() { next() }
+            override fun onMediaPrev() { prev() }
+        })
+        viewModelScope.launch {
+            monoOn = loadMono()
+            if (monoOn) engine.setMono(true)
+            _state.update { it.copy(mono = monoOn) }
+            loadContent()
+        }
+    }
+
+    private fun retryLoad() {
+        _state.update { it.copy(error = null, buffering = true) }
+        viewModelScope.launch { loadContent() }
+    }
+
+    private suspend fun loadContent() {
+        when (val r = contentRepo.detail(contentId)) {
+            is Result.Ok -> {
+                content = r.value
+                val ep = EpisodeLogic.ordered(r.value).firstOrNull { it.id == startEpisodeId }
+                    ?: EpisodeLogic.firstToPlay(r.value)
+                if (ep == null) fail("Нет видео") else playEpisode(ep, resume = true)
+            }
+            is Result.Err -> fail(r.message)
+        }
+    }
+
+    // ---------- позиция, прогресс, заставки ----------
+
+    /** Раз в ~секунду, пока экран виден (цикл живёт в PlayerScreen, а не здесь). */
+    fun tick() {
+        if (!isCurrentEpisodeLoaded) return
+        _state.update { it.copy(positionMs = engine.positionMs, durationMs = engine.durationMs) }
+        snapshot(engine.isPlaying)
+        checkSkip()
+    }
+
+    private fun snapshot(playing: Boolean) {
+        val ep = episode ?: return
+        if (!isCurrentEpisodeLoaded) return
+        if (engine.positionMs > 0) sessionPositions[ep.id] = engine.positionMs to engine.durationMs
+        saver.onTick(ep.id, (engine.positionMs / 1000).toInt(), (engine.durationMs / 1000).toInt(), playing)
+    }
+
+    private fun currentSeason(): SeasonDto? {
+        val c = content ?: return null
+        val ep = episode ?: return null
+        return c.seasons.firstOrNull { it.id == ep.seasonId } ?: c.seasons.firstOrNull { it.seasonNum == ep.seasonNum }
+    }
+
+    private fun checkSkip() {
+        val s = _state.value
+        val c = content ?: return
+        val ep = episode ?: return
+        if (s.mark != null || s.panel != null || s.countdown != null || s.error != null) return
+        val mode = settings.value.skipMode
+        val action = SkipLogic.decide(
+            engine.positionMs / 1000.0, engine.durationMs / 1000.0, currentSeason()?.skipSegment, mode,
+            hasNext = EpisodeLogic.next(c, ep.id) != null, outroDone = outroDone,
+        )
+        val run: (() -> Unit)? = when (action) {
+            is SkipAction.Intro -> { { engine.seekTo(action.toSec * 1000L); clearSkip() } }
+            SkipAction.Outro -> { { outroDone = true; clearSkip(); next() } }
+            SkipAction.None -> null
+        }
+        when {
+            run == null -> clearSkip()
+            mode == SkipMode.AUTO -> run()
+            else -> {
+                skipAction = run
+                val label = if (action is SkipAction.Intro) "Пропустить заставку" else "Следующая серия"
+                _state.update { it.copy(skipButton = label) }
+            }
+        }
+    }
+
+    private fun clearSkip() {
+        skipAction = null
+        if (_state.value.skipButton != null) _state.update { it.copy(skipButton = null) }
+    }
+
+    // ---------- эпизоды ----------
+
+    private fun publishVoiceStatus(status: EpisodeVoiceStatus) {
+        val snapshot = voicePlayback?.copy(status = status) ?: return
+        voicePlayback = snapshot
+        voice.publish(voiceOwner, snapshot)
+    }
+
+    private fun publishVoiceEpisode(c: ContentDto, ep: EpisodeDto) {
+        fun item(episode: EpisodeDto) = EpisodeVoiceItem.from(c, episode, EpisodeLogic.isSupplementary(c, episode))
+        val snapshot = EpisodeVoicePlayback(c.id, c.isFilm, item(ep), EpisodeLogic.next(c, ep.id)?.let(::item),
+            EpisodeVoiceStatus.LOADING)
+        voicePlayback = snapshot
+        voice.publish(voiceOwner, snapshot)
+    }
+
+    /**
+     * @param resume стартовать с сохранённой на сервере позиции
+     * @param startOverride явная позиция (повтор после ошибки — с текущего места)
+     */
+    fun playEpisode(ep: EpisodeDto, resume: Boolean, startOverride: Long? = null) {
+        val c = content ?: return
+        countdownJob?.cancel()
+        seek.cancel()
+        touchSeeking = false
+        _state.update { it.copy(seekTarget = null, playing = false) }
+        if (episode != null && !loading) snapshot(false)
+        loadJob?.cancel()
+        loading = true
+        engineEpisodeId = null
+        publishVoiceEpisode(c, ep)
+        if (episode != null) engine.pause()
+        loadJob = viewModelScope.launch {
+            saver.flush()
+            episode = ep
+            usingFallback = false
+            decoderRetries = 0
+            outroDone = false
+            clearSkip()
+            val title = ep.title.takeIf { it.isNotBlank() && !VIDEO_FILE_EXTENSION.containsMatchIn(it) }
+            val series = EpisodeLogic.isSeries(c)
+            _state.update {
+                it.copy(
+                    title = c.title,
+                    subtitle = if (series) ep.code() + (title?.let { t -> " — $t" } ?: "") else "",
+                    isSeries = series,
+                    buttons = buttonsFor(c),
+                    error = null,
+                    countdown = null,
+                    buffering = true,
+                    positionMs = 0,
+                )
+            }
+            when (val r = watch.stream(ep.id)) {
+                is Result.Ok -> {
+                    proxyUrl = r.value.url.takeIf { it.isNotEmpty() }?.let(absolute)
+                    val primary = r.value.directUrl.ifEmpty { proxyUrl.orEmpty() }
+                    if (primary.isEmpty()) {
+                        loading = false
+                        return@launch fail("Нет ссылки на видео")
+                    }
+                    usingFallback = primary == proxyUrl
+                    engineEpisodeId = ep.id
+                    loading = false
+                    engine.load(primary, startOverride ?: startFor(ep, resume, c))
+                }
+                is Result.Err -> {
+                    loading = false
+                    fail(if (r.code == 404) "Нет ссылки на видео" else r.message)
+                }
+            }
+        }
+    }
+
+    private fun startFor(ep: EpisodeDto, resume: Boolean, c: ContentDto): Long {
+        sessionPositions[ep.id]?.let { (pos, dur) ->
+            return if (ProgressLogic.isFinished((pos / 1000).toInt(), (dur / 1000).toInt())) 0L else pos
+        }
+        return if (resume) ProgressLogic.startPosition(ep, c.watchProgress) else 0L
+    }
+
+    private fun buttonsFor(c: ContentDto): List<PlayerButton> =
+        if (EpisodeLogic.isSeries(c)) {
+            listOf(PlayerButton.PREV, PlayerButton.PLAY_PAUSE, PlayerButton.NEXT, PlayerButton.EPISODES, PlayerButton.MONO, PlayerButton.SPEED)
+        } else listOf(PlayerButton.PLAY_PAUSE, PlayerButton.MONO, PlayerButton.SPEED)
+
+    fun next() {
+        val c = content ?: return
+        val ep = episode ?: return
+        EpisodeLogic.next(c, ep.id)?.let { playEpisode(it, resume = false) }
+    }
+
+    fun prev() {
+        val c = content ?: return
+        val ep = episode ?: return
+        EpisodeLogic.prev(c, ep.id)?.let { playEpisode(it, resume = false) }
+    }
+
+    private fun fail(msg: String) {
+        publishVoiceStatus(EpisodeVoiceStatus.ERROR)
+        _state.update { it.copy(error = msg, buffering = false) }
+    }
+
+    private fun handleError(error: EngineError) {
+        when {
+            error == EngineError.SOURCE && !usingFallback && proxyUrl != null -> {
+                usingFallback = true
+                publishVoiceStatus(EpisodeVoiceStatus.LOADING)
+                engine.load(proxyUrl!!, engine.positionMs)
+            }
+            error == EngineError.SOURCE -> fail("Не удалось загрузить видео")
+            decoderRetries < 2 -> {
+                decoderRetries++
+                publishVoiceStatus(EpisodeVoiceStatus.LOADING)
+                engine.retry()
+            }
+            else -> fail("Ошибка воспроизведения")
+        }
+    }
+
+    private fun handleEnded() {
+        val c = content ?: return
+        val ep = episode ?: return
+        viewModelScope.launch {
+            val dur = (engine.durationMs / 1000).toInt()
+            saver.onTick(ep.id, dur, dur, false)
+            saver.flush()
+            if (engineEpisodeId != ep.id) return@launch
+            val next = EpisodeLogic.next(c, ep.id)
+            when {
+                next == null -> requestExit()
+                settings.value.autoplay -> startCountdown(next)
+                else -> showControls()
+            }
+        }
+    }
+
+    private fun startCountdown(next: EpisodeDto) {
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            for (s in 5 downTo 1) {
+                _state.update { it.copy(countdown = s) }
+                delay(1000)
+            }
+            _state.update { it.copy(countdown = null) }
+            playEpisode(next, resume = false)
+        }
+    }
+
+    // ---------- перемотка, контролы ----------
+
+    private fun commitSeek(ms: Long) {
+        engine.seekTo(ms)
+        _state.update { it.copy(positionMs = ms, seekTarget = null) }
+        val ep = episode ?: return
+        saver.onTick(ep.id, (ms / 1000).toInt(), (engine.durationMs / 1000).toInt(), false)
+        viewModelScope.launch { saver.flush() }
+    }
+
+    private fun nudgeSeek(dir: Int, repeat: Boolean) {
+        seekRepeat = if (repeat) seekRepeat + 1 else 0
+        val step = SeekAccel.step(settings.value.seekStepSec, seekRepeat)
+        seek.nudge(dir * step, engine.positionMs, engine.durationMs)
+        _state.update { it.copy(seekTarget = seek.target.value) }
+    }
+
+    fun onTouchSeekStart(fraction: Float) {
+        val s = _state.value
+        if (s.exit || loading || engine.durationMs <= 0) return
+        if (s.error != null || s.countdown != null || s.panel != null) return
+        val canScrub = s.mark?.let { it.step != MarkStep.CHOOSE } ?: s.controlsVisible
+        if (!canScrub) return
+        seek.cancel()
+        hideJob?.cancel()
+        touchSeeking = true
+        onTouchSeekMove(fraction)
+    }
+
+    fun onTouchSeekMove(fraction: Float) {
+        if (!touchSeeking) return
+        val duration = engine.durationMs.coerceAtLeast(0)
+        val end = if (_state.value.mark == null) (duration - 1000).coerceAtLeast(0) else duration
+        val target = (fraction.coerceIn(0f, 1f) * duration).toLong().coerceAtMost(end)
+        _state.update { it.copy(seekTarget = target) }
+    }
+
+    fun onTouchSeekEnd(commit: Boolean) {
+        if (!touchSeeking) return
+        touchSeeking = false
+        val s = _state.value
+        val target = s.seekTarget
+        _state.update { it.copy(seekTarget = null) }
+        if (commit && target != null && !s.exit && s.error == null && s.countdown == null) {
+            if (s.mark == null) commitSeek(target)
+            else {
+                engine.seekTo(target)
+                publishMark()
+            }
+        }
+        scheduleHide()
+    }
+
+    fun togglePlay() {
+        if (engine.isPlaying) engine.pause() else engine.play()
+        _state.update { it.copy(playing = engine.isPlaying) }
+    }
+
+    fun toggleMono() {
+        monoOn = !monoOn
+        engine.setMono(monoOn)
+        _state.update { it.copy(mono = monoOn) }
+        viewModelScope.launch { saveMono(monoOn) }
+    }
+
+    fun cycleSpeed() {
+        val next = SPEEDS[(SPEEDS.indexOf(_state.value.speed) + 1).mod(SPEEDS.size)]
+        engine.setSpeed(next)
+        _state.update { it.copy(speed = next) }
+    }
+
+    private fun showControls(focus: PlayerButton? = _state.value.focusedButton ?: PlayerButton.PLAY_PAUSE) {
+        _state.update { it.copy(controlsVisible = true, focusedButton = focus) }
+        scheduleHide()
+    }
+
+    private fun hideControls() {
+        hideJob?.cancel()
+        _state.update { it.copy(controlsVisible = false, focusedButton = null) }
+    }
+
+    private fun scheduleHide() {
+        hideJob?.cancel()
+        val timeout = settings.value.controlsTimeoutMs
+        if (timeout <= 0 || !_state.value.controlsVisible || touchSeeking) return
+        hideJob = viewModelScope.launch {
+            delay(timeout.toLong())
+            if (engine.isPlaying && !seek.pending) hideControls()
+        }
+    }
+
+    private fun activate(button: PlayerButton) {
+        when (button) {
+            PlayerButton.PREV -> prev()
+            PlayerButton.NEXT -> next()
+            PlayerButton.PLAY_PAUSE -> togglePlay()
+            PlayerButton.EPISODES -> { hideControls(); openPanel() }
+            PlayerButton.MONO -> toggleMono()
+            PlayerButton.SPEED -> cycleSpeed()
+        }
+    }
+
+    fun onVideoTap() {
+        val s = _state.value
+        if (s.exit || s.modalVisible) return
+        if (s.controlsVisible) onKey(PlayerKey.BACK, repeat = false)
+        else showControls(PlayerButton.PLAY_PAUSE)
+    }
+
+    fun onExitTap() {
+        val s = _state.value
+        if (!s.exit && !s.modalVisible && s.controlsVisible) requestExit()
+    }
+
+    fun onControlTap(button: PlayerButton) {
+        val s = _state.value
+        if (s.exit || s.modalVisible || !s.controlsVisible || button !in s.buttons) return
+        if (loading && button in listOf(PlayerButton.PREV, PlayerButton.NEXT, PlayerButton.EPISODES)) return
+        onTouchSeekEnd(commit = false)
+        seek.commitNow()
+        _state.update { it.copy(focusedButton = button) }
+        activate(button)
+        scheduleHide()
+    }
+
+    fun onSkipTap() {
+        val s = _state.value
+        if (!s.exit && !s.modalVisible && !s.controlsVisible) skipAction?.invoke()
+    }
+
+    fun onMarkTap() {
+        val s = _state.value
+        if (!s.exit && !s.modalVisible && !loading && s.isSeries) {
+            onTouchSeekEnd(commit = false)
+            seek.commitNow()
+            enterMark()
+        }
+    }
+
+    fun onMarkTypeTap(type: MarkType) {
+        if (_state.value.mark?.step == MarkStep.CHOOSE) saveMark(type)
+    }
+
+    fun onCountdownTap(startNow: Boolean) {
+        if (_state.value.countdown != null) countdownKey(if (startNow) PlayerKey.ENTER else PlayerKey.BACK)
+    }
+
+    // ---------- клавиши ----------
+
+    /** Таблица клавиш раздела 6.4 спеки. true — клавиша обработана. */
+    fun onKey(key: PlayerKey, repeat: Boolean): Boolean {
+        val s = _state.value
+        if (s.exit) return true
+        onTouchSeekEnd(commit = false)
+        when {
+            s.error != null -> {
+                if (key == PlayerKey.BACK) requestExit()
+                else if (key == PlayerKey.ENTER) {
+                    val ep = episode
+                    if (content == null) retryLoad()
+                    else if (ep != null) playEpisode(ep, resume = true, startOverride = engine.positionMs.takeIf { it > 0 })
+                }
+            }
+            s.countdown != null -> countdownKey(key)
+            s.mark != null -> markKey(key, repeat)
+            s.panel != null -> panelKey(key, s.panel)
+            key == PlayerKey.PLAY_PAUSE -> { togglePlay(); showControls() }
+            key == PlayerKey.NEXT -> next()
+            key == PlayerKey.PREV -> prev()
+            s.controlsVisible -> controlsKey(key, repeat, s)
+            else -> hiddenKey(key, repeat, s)
+        }
+        return true
+    }
+
+    private fun countdownKey(key: PlayerKey) {
+        if (key != PlayerKey.ENTER && key != PlayerKey.BACK) return
+        countdownJob?.cancel()
+        _state.update { it.copy(countdown = null) }
+        if (key == PlayerKey.ENTER) next() else showControls()
+    }
+
+    private fun hiddenKey(key: PlayerKey, repeat: Boolean, s: PlayerUiState) {
+        when (key) {
+            PlayerKey.BACK -> requestExit()
+            PlayerKey.ENTER -> skipAction?.invoke() ?: showControls(PlayerButton.PLAY_PAUSE)
+            PlayerKey.LEFT -> nudgeSeek(-1, repeat)
+            PlayerKey.RIGHT -> nudgeSeek(+1, repeat)
+            PlayerKey.UP -> if (s.isSeries) openPanel() else showControls(PlayerButton.PLAY_PAUSE)
+            PlayerKey.DOWN -> if (s.isSeries) enterMark() else showControls(PlayerButton.PLAY_PAUSE)
+            else -> Unit
+        }
+    }
+
+    private fun controlsKey(key: PlayerKey, repeat: Boolean, s: PlayerUiState) {
+        when (key) {
+            PlayerKey.BACK -> {
+                seek.cancel()
+                _state.update { it.copy(seekTarget = null) }
+                hideControls()
+                return
+            }
+            PlayerKey.ENTER -> when {
+                seek.pending -> seek.commitNow()
+                s.focusedButton != null -> activate(s.focusedButton)
+                else -> togglePlay()
+            }
+            PlayerKey.LEFT, PlayerKey.RIGHT -> {
+                val dir = if (key == PlayerKey.RIGHT) 1 else -1
+                val idx = s.buttons.indexOf(s.focusedButton)
+                val target = if (idx >= 0) s.buttons.getOrNull(idx + dir) else null
+                if (target != null && !seek.pending) {
+                    seekRepeat = 0
+                    _state.update { it.copy(focusedButton = target) }
+                } else nudgeSeek(dir, repeat)
+            }
+            PlayerKey.UP -> if (seek.pending) seek.commitNow() else if (s.isSeries) { hideControls(); openPanel() }
+            PlayerKey.DOWN -> if (s.focusedButton == null) _state.update { it.copy(focusedButton = PlayerButton.PLAY_PAUSE) }
+            else -> Unit
+        }
+        scheduleHide()
+    }
+
+    // ---------- панель эпизодов ----------
+
+    private fun openPanel() {
+        val c = content ?: return
+        val ep = episode ?: return
+        val si = EpisodeLogic.seasonIndexOf(c, ep.id)
+        val ei = c.seasons.getOrNull(si)?.episodes?.indexOfFirst { it.id == ep.id }?.coerceAtLeast(0) ?: 0
+        clearSkip()
+        _state.update { it.copy(panel = PanelUi(c.seasons, si, ei, ep.id)) }
+    }
+
+    private fun panelKey(key: PlayerKey, p: PanelUi) {
+        val season = p.seasons.getOrNull(p.seasonIndex)
+        when (key) {
+            PlayerKey.BACK -> _state.update { it.copy(panel = null) }
+            PlayerKey.UP, PlayerKey.DOWN -> {
+                val max = (season?.episodes?.size ?: 1) - 1
+                val ei = (p.episodeIndex + if (key == PlayerKey.DOWN) 1 else -1).coerceIn(0, max.coerceAtLeast(0))
+                _state.update { it.copy(panel = p.copy(episodeIndex = ei)) }
+            }
+            PlayerKey.LEFT, PlayerKey.RIGHT -> {
+                val si = (p.seasonIndex + if (key == PlayerKey.RIGHT) 1 else -1).coerceIn(0, p.seasons.lastIndex)
+                if (si != p.seasonIndex) _state.update { it.copy(panel = p.copy(seasonIndex = si, episodeIndex = 0)) }
+            }
+            PlayerKey.ENTER -> season?.episodes?.getOrNull(p.episodeIndex)?.let(::selectEpisode)
+            PlayerKey.PLAY_PAUSE -> togglePlay()
+            else -> Unit
+        }
+    }
+
+    fun onEpisodeTap(episodeId: Int) {
+        val p = _state.value.panel ?: return
+        p.seasons.getOrNull(p.seasonIndex)?.episodes?.firstOrNull { it.id == episodeId }?.let(::selectEpisode)
+    }
+
+    private fun selectEpisode(target: EpisodeDto) {
+        _state.update { it.copy(panel = null) }
+        if (target.id != episode?.id) playEpisode(target, resume = true)
+    }
+
+    // ---------- разметка заставки ----------
+
+    private fun enterMark() {
+        markWasPlaying = engine.isPlaying
+        engine.pause()
+        mark.enter()
+        markRepeat = 0
+        clearSkip()
+        hideControls()
+        publishMark()
+    }
+
+    private fun publishMark() {
+        _state.update {
+            it.copy(
+                mark = MarkUi(
+                    mark.step, mark.p1, mark.p2, mark.choice,
+                    (engine.positionMs / 1000).toInt(), (engine.durationMs / 1000).toInt(),
+                ),
+                positionMs = engine.positionMs,
+            )
+        }
+    }
+
+    private fun exitMark() {
+        _state.update { it.copy(mark = null) }
+        if (markWasPlaying) engine.play()
+    }
+
+    private fun markKey(key: PlayerKey, repeat: Boolean) {
+        when (key) {
+            PlayerKey.LEFT, PlayerKey.RIGHT -> {
+                val dir = if (key == PlayerKey.RIGHT) 1 else -1
+                if (mark.step == MarkStep.CHOOSE) mark.moveChoice(dir)
+                else {
+                    markRepeat = if (repeat) markRepeat + 1 else 0
+                    val ms = (engine.positionMs + dir * SeekAccel.markStep(markRepeat) * 1000L).coerceIn(0, engine.durationMs)
+                    engine.seekTo(ms)
+                }
+            }
+            PlayerKey.ENTER -> {
+                if (mark.step == MarkStep.CHOOSE) return saveMark(mark.choice)
+                mark.press((engine.positionMs / 1000).toInt())
+                markRepeat = 0
+            }
+            PlayerKey.BACK -> if (!mark.back()) return exitMark()
+            PlayerKey.PLAY_PAUSE -> { togglePlay(); markWasPlaying = engine.isPlaying }
+            else -> Unit
+        }
+        publishMark()
+    }
+
+    private fun saveMark(type: MarkType) {
+        val season = currentSeason() ?: return exitMark()
+        val (a, b, o) = mark.result(type, (engine.durationMs / 1000).toInt(), season.skipSegment)
+        exitMark()
+        viewModelScope.launch {
+            val r = skip.save(season.id, a, b, o)
+            if (r is Result.Ok) {
+                val cleared = a == 0 && b == 0 && o == 0
+                content = content?.let { c ->
+                    c.copy(seasons = c.seasons.map { s -> if (s.id == season.id) s.copy(skipSegment = if (cleared) null else r.value) else s })
+                }
+            }
+        }
+    }
+
+    // ---------- выход, жизненный цикл ----------
+
+    fun requestExit() {
+        loadJob?.cancel()
+        voice.clear(voiceOwner)
+        onTouchSeekEnd(commit = false)
+        viewModelScope.launch {
+            seek.commitNow()
+            snapshot(false)
+            saver.flush()
+            _state.update { it.copy(exit = true) }
+        }
+    }
+
+    /** Home/сон приставки: пауза и немедленное сохранение. */
+    fun onStop() {
+        onTouchSeekEnd(commit = false)
+        engine.pause()
+        _state.update { it.copy(playing = false) }
+        viewModelScope.launch {
+            snapshot(false)
+            saver.flush()
+        }
+    }
+
+    override fun onCleared() {
+        voice.clear(voiceOwner)
+        if (episode != null) {
+            // последний шанс сохранить, если экран закрыли не через requestExit
+            snapshot(false)
+            flushScope?.launch { saver.flush() }
+        }
+        engine.release()
+    }
+}

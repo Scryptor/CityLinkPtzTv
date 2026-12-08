@@ -1,0 +1,657 @@
+{
+ "videos": [
+  {
+   "id": 49341,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Потерянный рай",
+   "originalTitle": "Silnakwon",
+   "description": "Рю Со-ён потеряла сына — мальчик бесследно пропал во время школьной экскурсии. С тех пор женщина почти каждый день использует ИИ-сервис «Дети рая», который ненадолго «возвращает» ей потерянного ребёнка. Девять лет спустя сын, которого Со-ён считала умершим, внезапно возвращается, но это далеко не тот милый мальчик, образ которого все эти годы лелеяла безутешная мать.",
+   "company": null,
+   "directorsCache": [
+    {
+     "name": "Ён Сан-хо",
+     "id": 85832,
+     "videosCount": 4,
+     "kinopoiskPersonId": 2278483
+    }
+   ],
+   "year": 2026,
+   "image": "12447264393c5af47eb5b3ce94cfdadea6daf8e5.jpg",
+   "imagePath": "/uploads/images/12447264393c5af47eb5b3ce94cfdadea6daf8e5.jpg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 1,
+   "imdbIndex": 0,
+   "imdbVotesCount": 0,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 0,
+   "kinopoiskVotesCount": 0,
+   "kinopoiskId": "10283188",
+   "kinopoiskLastUpdate": {
+    "date": "2026-11-09 00:48:20.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 16,
+   "createTime": {
+    "date": "2026-11-09 00:48:18.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2026-11-09 14:48:23.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 1,
+   "folder": "Потерянный рай (2026)",
+   "seeCount": 105,
+   "downloadCount": 4,
+   "playCount": 137,
+   "actorsCache": [
+    {
+     "name": "Ким Хён-джу",
+     "id": 119401,
+     "videosCount": 8,
+     "kinopoiskPersonId": 477219
+    },
+    {
+     "name": "Пэ Хён-сон",
+     "id": 178384,
+     "videosCount": 11,
+     "kinopoiskPersonId": 5882675
+    },
+    {
+     "name": "Ку Гё-хван",
+     "id": 133147,
+     "videosCount": 10,
+     "kinopoiskPersonId": 1897091
+    }
+   ],
+   "filesCount": 1,
+   "comments": {},
+   "commentsCount": 0,
+   "countriesCache": [
+    {
+     "id": 99,
+     "title": "Южная Корея",
+     "code": "kr",
+     "videosCount": 1116
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 1,
+     "title": "Драма",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 5972
+    },
+    {
+     "id": 3,
+     "title": "Триллер",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 3173
+    },
+    {
+     "id": 2,
+     "title": "Фантастика",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 2054
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "",
+   "adult": false,
+   "hasRip": false,
+   "has720": false,
+   "has1080": false,
+   "has4k": false,
+   "has3d": false,
+   "info": "Звук TS!!!\r\nПрисутствует реклама!",
+   "disk": null,
+   "fs": 5,
+   "enableSmb": true
+  },
+  {
+   "id": 49339,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Джимми",
+   "originalTitle": "Jimmy",
+   "description": "Джимми Стюарт на пике славы — любимец Америки, оскароносный актёр и главная звезда классического Голливуда. За внешним блеском успеха скрывается глубокий внутренний кризис: он пытается разобраться в себе и понять, чего стоит его экранный героизм в реальной жизни. В самый разгар карьеры Стюарт принимает непростое решение — оставить софиты, громкие премьеры и спокойную жизнь, чтобы отправиться на фронт и по-настоящему послужить своей стране.",
+   "company": null,
+   "directorsCache": [
+    {
+     "name": "Аарон Барнс",
+     "id": 519350,
+     "videosCount": 0,
+     "kinopoiskPersonId": 1742362
+    }
+   ],
+   "year": 2026,
+   "image": "b82d3b9f33dd2dcc1f7b6958a9788a1d5af6e6de.jpg",
+   "imagePath": "/uploads/images/b82d3b9f33dd2dcc1f7b6958a9788a1d5af6e6de.jpg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 0,
+   "imdbIndex": 0,
+   "imdbVotesCount": 0,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 0,
+   "kinopoiskVotesCount": 0,
+   "kinopoiskId": "8675160",
+   "kinopoiskLastUpdate": {
+    "date": "2026-11-08 20:57:56.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 16,
+   "createTime": {
+    "date": "2026-11-08 20:57:53.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2026-11-09 13:16:52.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 1,
+   "folder": "Джимми",
+   "seeCount": 85,
+   "downloadCount": 0,
+   "playCount": 125,
+   "actorsCache": [
+    {
+     "name": "Кей Джей Апа",
+     "id": 90140,
+     "videosCount": 7,
+     "kinopoiskPersonId": 3545583
+    },
+    {
+     "name": "Макс Казелла",
+     "id": 52624,
+     "videosCount": 41,
+     "kinopoiskPersonId": 9897
+    },
+    {
+     "name": "Кара Киллмер",
+     "id": 66689,
+     "videosCount": 6,
+     "kinopoiskPersonId": 2592292
+    },
+    {
+     "name": "Нил Макдона",
+     "id": 291218,
+     "videosCount": 72,
+     "kinopoiskPersonId": 23437
+    },
+    {
+     "name": "Джулиан Уоркс",
+     "id": 124082,
+     "videosCount": 10,
+     "kinopoiskPersonId": 1969174
+    },
+    {
+     "name": "Сара Дрю",
+     "id": 18761,
+     "videosCount": 13,
+     "kinopoiskPersonId": 224482
+    },
+    {
+     "name": "Джейсон Александер",
+     "id": 20966,
+     "videosCount": 47,
+     "kinopoiskPersonId": 32833
+    },
+    {
+     "name": "Роб Риггл",
+     "id": 20474,
+     "videosCount": 75,
+     "kinopoiskPersonId": 466028
+    },
+    {
+     "name": "Кристофер Макдональд",
+     "id": 4128,
+     "videosCount": 84,
+     "kinopoiskPersonId": 6319
+    },
+    {
+     "name": "Джемма Донован",
+     "id": 422927,
+     "videosCount": 1,
+     "kinopoiskPersonId": 3026563
+    },
+    {
+     "name": "Джен Лиллей",
+     "id": 94653,
+     "videosCount": 6,
+     "kinopoiskPersonId": 1509547
+    },
+    {
+     "name": "Кэролин Граймс",
+     "id": 295997,
+     "videosCount": 2,
+     "kinopoiskPersonId": 208136
+    },
+    {
+     "name": "Марк Малкин",
+     "id": 264488,
+     "videosCount": 3,
+     "kinopoiskPersonId": 1648053
+    },
+    {
+     "name": "Эммануэль Окойе",
+     "id": 497869,
+     "videosCount": 2,
+     "kinopoiskPersonId": 6318403
+    },
+    {
+     "name": "Билли Халлоуэлл",
+     "id": 389057,
+     "videosCount": 1,
+     "kinopoiskPersonId": 3492420
+    },
+    {
+     "name": "Эндрю Кингстон",
+     "id": 476525,
+     "videosCount": 2,
+     "kinopoiskPersonId": 4510736
+    },
+    {
+     "name": "Эйдан Редмонд",
+     "id": 354885,
+     "videosCount": 1,
+     "kinopoiskPersonId": 1419191
+    },
+    {
+     "name": "Ребекка Райан",
+     "id": 488147,
+     "videosCount": 1,
+     "kinopoiskPersonId": 5449421
+    },
+    {
+     "name": "Oskar Smith",
+     "id": 518548,
+     "videosCount": 1,
+     "kinopoiskPersonId": 10186459
+    },
+    {
+     "name": "Сэм Лукас Смит",
+     "id": 112871,
+     "videosCount": 3,
+     "kinopoiskPersonId": 2216453
+    },
+    {
+     "name": "Нэйтан Сноу",
+     "id": 519351,
+     "videosCount": 0,
+     "kinopoiskPersonId": 6599942
+    },
+    {
+     "name": "Ларсен Томпсон",
+     "id": 184071,
+     "videosCount": 4,
+     "kinopoiskPersonId": 3509133
+    },
+    {
+     "name": "Иэн Диллон",
+     "id": 519352,
+     "videosCount": 0,
+     "kinopoiskPersonId": 10246718
+    }
+   ],
+   "filesCount": 1,
+   "comments": {},
+   "commentsCount": 0,
+   "countriesCache": [
+    {
+     "id": 198,
+     "title": "США",
+     "code": "us",
+     "videosCount": 16084
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 1,
+     "title": "Драма",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 5972
+    },
+    {
+     "id": 71,
+     "title": "Биография",
+     "type": 1,
+     "link": "",
+     "adult": false,
+     "videosCount": 0
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "",
+   "adult": false,
+   "hasRip": false,
+   "has720": false,
+   "has1080": false,
+   "has4k": false,
+   "has3d": false,
+   "info": "Звук TS!!!\r\nПрисутствует реклама!",
+   "disk": null,
+   "fs": 5,
+   "enableSmb": true
+  },
+  {
+   "id": 49337,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Рамаяна. Возрождение легенды",
+   "originalTitle": "Ramayana: Rise of a Legend",
+   "description": "Древний эпос повествует о молодом принце и принцессе, чей брак и последующее изгнание знаменуют начало легендарного пути. Их история о любви, долге и судьбе становится прологом к ещё более серьёзным испытаниям.",
+   "company": null,
+   "directorsCache": [
+    {
+     "name": "Нитеш Тивари",
+     "id": 96872,
+     "videosCount": 0,
+     "kinopoiskPersonId": 2412055
+    }
+   ],
+   "year": 2026,
+   "image": "31602f978ffccd70dae2bb08e160e5adc274ae44.jpg",
+   "imagePath": "/uploads/images/31602f978ffccd70dae2bb08e160e5adc274ae44.jpg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 0,
+   "imdbIndex": 0,
+   "imdbVotesCount": 0,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 0,
+   "kinopoiskVotesCount": 0,
+   "kinopoiskId": "1283387",
+   "kinopoiskLastUpdate": {
+    "date": "2026-11-08 19:20:10.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 16,
+   "createTime": {
+    "date": "2026-11-08 19:20:07.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2026-11-09 13:14:14.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 1,
+   "folder": "Рамаяна Возрождение легенды",
+   "seeCount": 115,
+   "downloadCount": 4,
+   "playCount": 151,
+   "actorsCache": [
+    {
+     "name": "Ранбир Капур",
+     "id": 88121,
+     "videosCount": 8,
+     "kinopoiskPersonId": 1151460
+    },
+    {
+     "name": "Дипика Падукон",
+     "id": 27561,
+     "videosCount": 8,
+     "kinopoiskPersonId": 1087164
+    },
+    {
+     "name": "Яш",
+     "id": 519334,
+     "videosCount": 1,
+     "kinopoiskPersonId": 3255922
+    },
+    {
+     "name": "Ритик Рошан",
+     "id": 3361,
+     "videosCount": 10,
+     "kinopoiskPersonId": 19354
+    },
+    {
+     "name": "Сай Паллави",
+     "id": 519335,
+     "videosCount": 1,
+     "kinopoiskPersonId": 4100997
+    },
+    {
+     "name": "Рави Дюбей",
+     "id": 519336,
+     "videosCount": 1,
+     "kinopoiskPersonId": 4054644
+    },
+    {
+     "name": "Санни Деол",
+     "id": 15213,
+     "videosCount": 2,
+     "kinopoiskPersonId": 229164
+    },
+    {
+     "name": "Каджал Аггарвал",
+     "id": 332636,
+     "videosCount": 3,
+     "kinopoiskPersonId": 1329674
+    },
+    {
+     "name": "Арун Говил",
+     "id": 519337,
+     "videosCount": 1,
+     "kinopoiskPersonId": 2456558
+    },
+    {
+     "name": "Индира Кришнан",
+     "id": 519338,
+     "videosCount": 1,
+     "kinopoiskPersonId": 1177619
+    },
+    {
+     "name": "Лара Датта",
+     "id": 103871,
+     "videosCount": 6,
+     "kinopoiskPersonId": 462618
+    },
+    {
+     "name": "Ракул Прит Сингх",
+     "id": 430714,
+     "videosCount": 2,
+     "kinopoiskPersonId": 2860734
+    },
+    {
+     "name": "Шиба Чадха",
+     "id": 330614,
+     "videosCount": 4,
+     "kinopoiskPersonId": 485951
+    },
+    {
+     "name": "Сатьен Чатурведи",
+     "id": 519339,
+     "videosCount": 1,
+     "kinopoiskPersonId": 4562490
+    },
+    {
+     "name": "Аджинкья Део",
+     "id": 519340,
+     "videosCount": 1,
+     "kinopoiskPersonId": 462619
+    },
+    {
+     "name": "Сонал Джха",
+     "id": 519341,
+     "videosCount": 1,
+     "kinopoiskPersonId": 2530810
+    },
+    {
+     "name": "Кунал Капур",
+     "id": 17881,
+     "videosCount": 3,
+     "kinopoiskPersonId": 575534
+    },
+    {
+     "name": "Анупам Кхер",
+     "id": 13046,
+     "videosCount": 18,
+     "kinopoiskPersonId": 37288
+    },
+    {
+     "name": "Сухаил Найар",
+     "id": 117642,
+     "videosCount": 2,
+     "kinopoiskPersonId": 4468801
+    },
+    {
+     "name": "Вивек Оберой",
+     "id": 51174,
+     "videosCount": 3,
+     "kinopoiskPersonId": 230569
+    },
+    {
+     "name": "Саурабх Сачдева",
+     "id": 455348,
+     "videosCount": 3,
+     "kinopoiskPersonId": 4550172
+    },
+    {
+     "name": "Шишир Шарма",
+     "id": 121470,
+     "videosCount": 9,
+     "kinopoiskPersonId": 385674
+    },
+    {
+     "name": "Шобана",
+     "id": 519342,
+     "videosCount": 1,
+     "kinopoiskPersonId": 603409
+    },
+    {
+     "name": "Мукеш Тивари",
+     "id": 519343,
+     "videosCount": 1,
+     "kinopoiskPersonId": 243886
+    },
+    {
+     "name": "Хариш Утхаман",
+     "id": 296517,
+     "videosCount": 7,
+     "kinopoiskPersonId": 3738769
+    }
+   ],
+   "filesCount": 1,
+   "comments": {},
+   "commentsCount": 1,
+   "countriesCache": [
+    {
+     "id": 72,
+     "title": "Индия",
+     "code": "in",
+     "videosCount": 280
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 1,
+     "title": "Драма",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 5972
+    },
+    {
+     "id": 7,
+     "title": "Приключения",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 3154
+    },
+    {
+     "id": 5,
+     "title": "Боевик",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 3113
+    },
+    {
+     "id": 11,
+     "title": "Фэнтези",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 1369
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "",
+   "adult": false,
+   "hasRip": false,
+   "has720": false,
+   "has1080": false,
+   "has4k": false,
+   "has3d": false,
+   "info": "Звук TS!!!\r\nПрисутствует реклама!",
+   "disk": null,
+   "fs": 1,
+   "enableSmb": true
+  }
+ ],
+ "status": 0,
+ "errorText": "",
+ "isLastPage": false,
+ "videos_count": 23284,
+ "nextPageUrl": "/ajax/2?kp_from=0&kp_to=0",
+ "urlParams": {
+  "letter": null,
+  "genres": null,
+  "modes": null,
+  "country": null,
+  "qualities": null,
+  "sorting": null,
+  "sort_order": null,
+  "year": null,
+  "query": null,
+  "year_from": null,
+  "year_to": null,
+  "kp_from": 0,
+  "kp_to": 0,
+  "d3": null,
+  "online_only": null,
+  "page": 1
+ }
+}

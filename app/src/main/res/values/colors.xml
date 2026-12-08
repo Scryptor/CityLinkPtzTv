@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Акцент иконки; автономная сборка переопределяет на фиолетовый (src/standalone/res). -->
+    <color name="brand_light">#FF4CAF50</color>
+    <color name="brand_dark">#FF2E7D32</color>
+</resources>

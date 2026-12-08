@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CityLinkTV Local — фиолетовый акцент, чтобы не путать с серверной версией. -->
+    <color name="brand_light">#FF9C6ADE</color>
+    <color name="brand_dark">#FF6A3EAA</color>
+</resources>

@@ -1,0 +1,839 @@
+    <!DOCTYPE html>
+<html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+        <title>Сериалы</title>
+                            <script src="http://serial.karelia.pro/js/15a7d14.js?1.1.37"></script>
+                                <script src="http://serial.karelia.pro/js/7732b70.js?1.1.37"></script>
+        <script type="text/javascript">
+        var authUrl = '/auth/check?inFrame=';
+        var baseHost = 'http://serial.karelia.pro';
+        var baseUrl = 'http://serial.karelia.pro';
+        var baseUrlPrefix = '';
+        var safeHost = 'http://serial.s.karelia.pro';
+        var izz = 1;
+
+        $( document ).ready( function() {
+            Videos.browserDetect();
+        });
+
+    </script>
+        <script type="text/javascript" src="http://api.karelia.pro/js/cl.js?20260112_2"></script>
+<script type="text/javascript">
+    var cl_areaId = { 9: "cl_download_partner" };
+    var popup_areas = [22, 26];
+    var cl_video_areaId = {
+        34: {
+            "element": "video-element__player",
+            "format": "video",
+            "interval": 72000, //в секундах
+            "callback": function () {
+                VideoPlayerOld.player.play();
+            }
+        }
+    };
+
+    $( document ).ready( function() {
+        cl_links.init("cl_widget_links");
+
+        var areas = { 5: {"element": "cl_widget_partner_1", "timer": 30}, 18: "cl_widget_partner_3", 14: {"element": "cl_widget_partner_4", "timer": false} }
+        if (window.innerWidth > 1366) {
+            //большой экран
+        }else if(window.innerWidth > 768){
+            areas[14].imagePrefix = "middle";
+        }else{
+            //areas[158] = "cl_widget_partner_4";
+            areas[14].imagePrefix = "small";
+        }
+        cl_partner.init( areas );
+
+        cl_pm.init('cl_widget_pm_link');
+
+        cl_workbreak.init();
+
+    /*
+    var cl_areaId = 140;
+    $( document ).ready( function() {
+        _cl.Init( { appId: 1 } );
+        _cl.Links( 'cl_widget_links', {} );
+        _cl.Wishes( 'cl_widget_wishes', { bType: 'vert' } );
+        _cl.Partner( 'cl_widget_reklama', { mode: 'banner', resource_area_ids: 4 } );
+        _cl.Partner('cl_widget_partner_1', { area_id: 4, width: 600, height: 90 } );
+        _cl.Partner('cl_widget_partner_3', { area_id: 153, width: 210 } );
+        if (window.innerWidth > 1366) {
+            _cl.Partner('cl_widget_partner_4', { area_id: 159, width: 1920, height: 240 } );
+        }else if(window.innerWidth > 768){
+            _cl.Partner('cl_widget_partner_4', { area_id: 168, width: 1920, height: 240 } );
+        }else{
+            _cl.Partner('cl_widget_partner_4', { area_id: 160, width: 1920, height: 240 } );
+        }
+        _cl.Lenta( 'cl_widget_lenta', { logo: 1, resources: [ 1, 3, 5, 6, 7 ] } );
+        _cl.Pm( 'cl_widget_pm_link', '', {resource_id: 8, usePush: true, useNotification: true, Callback: function(data){
+                console.log(data);
+                if(data.unread > 0)
+                {
+                    if($('#cl_widget_pm_link').children('span').length == 0)
+                        $(document.createElement('span')).appendTo($('#cl_widget_pm_link'));
+                    $('#cl_widget_pm_link').children('span').text(' (' + data.unread + ')');
+                }
+                else
+                {
+                    $('#cl_widget_pm_link').children('span').remove();
+                }
+            }
+        } );
+        _cl.Notification('', '', {});
+
+     */
+    });
+</script>
+                    <link rel="stylesheet" href="/css/compiled/videojs.min.css?1.1.37"/>
+                            <link rel="stylesheet" href="/css/compiled/select2.min.css?1.1.37"/>
+                            <link rel="stylesheet" href="/css/compiled/serial/default/main.css?1.1.37 " />
+    
+        										<link rel="stylesheet" href="/css/compiled/skin/serial_day.css?1.1.37 " />
+						
+                        <link rel="mask-icon" href="static/serial/default/images/apple-touch-icon.svg" color="#358762"> 
+<link rel="icon" type="image/x-icon" href="static/serial/default/favicon.ico" />
+<link rel="manifest" href="static/serial/default/webapp.json">
+<link rel="apple-touch-icon" href="static/serial/default/images/apple-touch-icon-60.png">
+<link rel="apple-touch-icon" sizes="76x76" href="static/serial/default/images/apple-touch-icon-76.png">
+<link rel="apple-touch-icon" sizes="120x120" href="static/serial/default/images/apple-touch-icon-120.png">
+<link rel="apple-touch-icon" sizes="152x152" href="static/serial/default/images/apple-touch-icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="static/serial/default/images/apple-touch-icon-167.png">
+<link rel="apple-touch-icon" sizes="180x180" href="static/serial/default/images/apple-touch-icon-180.png">
+<link rel="icon" sizes="192x192" href="static/serial/default/images/apple-touch-icon-192.png">
+        <script>
+    var nextPageUrl = "/ajax/updates/2";
+    var endReached = false;
+    var lock = false;
+    var initial_params = {"year":null,"type":null,"country":null};
+</script>
+    <script src="/js/e7b0a90.js?1.1.37"></script>
+                    </head>
+    <body>
+                    <div class="app">
+                <div id="noscript">
+                    У вас отключен javascript. Включите его в настройках браузера или используйте упрощенную версию ресурса: <a href="http://serial.s.karelia.pro">serial.s.karelia.pro</a>.
+                </div>
+                <div class="left-column">
+                                    <div class="left-navigation-large">
+                        <a class="left-navigation-large__header" href="/">
+                        </a>
+                                                    <span class="celebrate celebrate_mvd right"></span>
+                            <span class="celebrate celebrate_mvd left"></span>
+                                                <div class="left-navigation-large__search">
+                            <input type="text" placeholder="Поиск">
+                            <button class="search-it">
+                                <svg>
+                                    <use xlink:href="/static/default/images/icons.svg#search"></use>
+                                </svg>
+                            </button>
+                        </div>
+                                                <div class="left-navigation-large__content scrollbar-inner">
+                            <ul class="main-menu main-menu_large main-menu_dark">
+                                                                    <li class="main-menu__item main-menu__item_updates main-menu__item_selected">
+                                        <a href="/updates">
+                                            <svg>
+                                                <use xlink:href="/static/default/images/icons.svg#updates"></use>
+                                            </svg>
+                                            Обновления
+                                        </a>
+                                    </li>
+                                                                <li class="main-menu__item main-menu__item_new">
+                                    <a href="/?new">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#catalog"></use>
+                                        </svg>
+                                        Каталог
+                                    </a>
+                                </li>
+                                <li class="main-menu__item main-menu__item_top">
+                                    <a href="/top">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#top"></use>
+                                        </svg>
+                                        Лучшее
+                                    </a>
+                                                                    </li>
+
+
+                                                                    <li class="main-menu__item main-menu__item_my">
+                                        <a href="/history">
+                                            <svg>
+                                                <use xlink:href="/static/default/images/icons.svg#star"></use>
+                                            </svg>
+                                            Моя коллекция
+                                        </a>
+                                                                            </li>
+                                
+
+                                <li class="main-menu__item main-menu__item_selections">
+                                    <a href="/selections">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#selections"></use>
+                                        </svg>
+                                        Подборки
+                                    </a>
+                                </li>
+
+                                <li class="main-menu__item main-menu__item_random">
+                                    <a href="/rand">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#random"></use>
+                                        </svg>
+                                        Случайное
+                                    </a>
+                                </li>
+                                
+                                <li class="main-menu__item main-menu__item_my">
+                                    <a href="/terms/">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg?20261028#info"></use>
+                                        </svg>
+                                        Правообладателям
+                                    </a>
+                                </li>
+
+                                                                                                                                    <div class="branding_area">
+                                        <div id = 'newInCinemaBlock'>
+            <div class="video-cover" data-id="49341" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/12447264393c5af47eb5b3ce94cfdadea6daf8e5.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49339" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/b82d3b9f33dd2dcc1f7b6958a9788a1d5af6e6de.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49337" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/31602f978ffccd70dae2bb08e160e5adc274ae44.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49332" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/18b36d1e525c8839f87eff57cc3439f53238cfbe.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49319" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/21df1a2132ab2217a5eebfdeae6ff948b58916f2.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49320" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/4c5aa9939df153a803691cbd9738bf5c99a4d49b.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49321" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/32e387eea8e5034023499ad0fc3b6c2b00ce7015.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49322" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/b1a3b6414a8495f03d7d8ae7ad33064cbb42a084.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49318" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/bf9ef661f1f381b0628b5962635b497b702420a3.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+            <div class="video-cover" data-id="49312" style="background-image: url( http://video.karelia.pro/uploads/images/thumbs/01614f53d8d283eed78b03ed8d0ceb5de755514c.jpg );">
+                <div class="text">
+                        Недавно в кино
+                </div>
+        </div>
+    </div>
+<div id="cl_widget_partner_3" class="wrapper__partner" style="display: block;"></div>                                    </div>
+                                                            </ul>
+                            <div class="img-left"></div>
+                        </div>
+                    </div>
+                    <div class="left-navigation-small">
+                                                    <span class="celebrate celebrate_mvd "></span>
+                                                <a class="left-navigation-small__header" href="/">
+                        </a>
+                        <div class="left-navigation-small__search">
+                        </div>
+                        <div class="left-navigation-small__content scrollbar-inner">
+                            <ul class="main-menu main-menu_small main-menu_dark">
+                                <li class="main-menu__item main-menu__item_search">
+                                    <a data-tooltip="Поиск">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#search"></use>
+                                        </svg>
+                                    </a>
+                                </li>
+                                <li class="main-menu__separator">
+                                </li>
+                                                                    <li class="main-menu__item main-menu__item_updates main-menu__item_selected">
+                                        <a href="/updates" data-tooltip="Обновления">
+                                            <svg>
+                                                <use xlink:href="/static/default/images/icons.svg#updates"></use>
+                                            </svg>
+                                        </a>
+                                    </li>
+                                                                <li class="main-menu__item main-menu__item_new">
+                                    <a href="/?new" data-tooltip="Каталог">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#catalog"></use>
+                                        </svg>
+                                    </a>
+                                </li>
+                                <li class="main-menu__item main-menu__item_top">
+                                    <a href="/top" data-tooltip="Лучшее" >
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#top"></use>
+                                        </svg>
+                                    </a>
+                                </li>
+                                <li class="main-menu__item main-menu__item_selections">
+                                    <a href="/selections" data-tooltip="Подборки">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#selections"></use>
+                                        </svg>
+                                    </a>
+                                </li>
+                                <li class="main-menu__item main-menu__item_random">
+                                    <a href="/rand" data-tooltip="Случайное">
+                                        <svg>
+                                            <use xlink:href="/static/default/images/icons.svg#random"></use>
+                                        </svg>
+                                    </a>
+                                </li>
+                                
+                                                                                            </ul>
+                        </div>
+                    </div>
+                    <div class="main-menu-tooltip"></div>
+                                                                                                    <div class="left-navigation-search">
+                        <div class="header">
+                            Поиск
+                        </div>
+                        <div class="close-button"></div>
+                        <div class="search-field">
+                            <input type="text" name="search" value="" placeholder="Поиск">
+                            <button class="search-it"></button>
+                        </div>
+                        <div class="content-wrapper">
+                            <div class="content scrollbar-inner">
+                            </div>
+                        </div>
+                    </div>
+                                </div>
+                <div class="main-column">
+                    <div class="main-column__header">
+                        <div class="left-column-switcher">
+</div>
+<ul class="resources-menu">
+                        <li class="resources-menu__item">
+                <a href="http://video.karelia.pro">
+                    <svg class="icon">
+                        <use xlink:href="/static/default/images/icons.svg#video"></use>
+                    </svg>
+                    Фильмы
+                </a>
+            </li>
+                                <li class="resources-menu__item resources-menu__item_selected">
+                <a href="http://serial.karelia.pro">
+                    <svg class="icon">
+                        <use xlink:href="/static/default/images/icons.svg#serial"></use>
+                    </svg>
+                    Сериалы
+                </a>
+            </li>
+                                <li class="resources-menu__item">
+                <a href="http://anime.karelia.pro">
+                    <svg class="icon">
+                        <use xlink:href="/static/default/images/icons.svg#anime"></use>
+                    </svg>
+                    Аниме
+                </a>
+            </li>
+                                            <li class="resources-menu__item">
+                <a href="http://mult.karelia.pro">
+                    <svg class="icon">
+                        <use xlink:href="/static/default/images/icons.svg#mult"></use>
+                    </svg>
+                    Мультфильмы
+                </a>
+            </li>
+            </ul>
+<div class="cl-widget-links-wrapper">
+        <div id="cl_widget_links">
+        </div>
+</div>
+    <div class="login-button" >
+        <a href="#" onclick="show_auth_form(); return false;">Вход</a>
+    </div>
+
+        <a class="add-video-button button" href="#" onclick="show_auth_form(); return false;">Добавить</a>
+
+<div class="gear">
+    <svg>
+        <use xlink:href="/static/default/images/icons.svg#gear"></use>
+    </svg>
+    <ul class="list">
+        <li>
+            Тема
+            <ul class="list">
+                                    <a href="/users/skin/1" class="selected">По умолчанию</a>
+                    <a href="/users/skin/3" class="">Дорога<span style="background: linear-gradient(180deg, rgba(255,171,111,0.5) 10%, rgba(255,171,111,0.5) 40%, rgba(248,126,138,0.5) 60%, rgba(116,43,189,0.5) 100%);"></span></a>
+                    <a href="/users/skin/5" class="">Уют<span style="background: linear-gradient(180deg, rgba(160, 209, 190, 0.5) 0%, rgba(237, 255, 128, 0.5) 100%);"></span></a>
+                    <a href="/users/skin/7" class="">Аниме<span style="background: linear-gradient(180deg, rgba(82, 143, 187, 0.5) 0%, rgba(247, 205, 217, 0.5) 100%), #F2FAFF;"></span></a>
+                    <a href="/users/skin/9" class="">Спорт<span style="background: linear-gradient(180deg, rgba(92, 131, 188, 0.5) 0%, rgba(155, 243, 255, 0.5) 100%), #cbf5fb;"></span></a>
+                    <a href="/users/skin/11" class="">Заря<span style="background: linear-gradient(180deg, rgba(206, 41, 73, 0.71) 0%, rgba(250, 159, 78, 0.71) 100%), rgba(255,240,233,1);"></span></a>
+                    <a href="/users/skin/0" value="0" class="">Старая<span style="background: linear-gradient(90deg, #343434 0%,  #343434 50%,  #f4f4f4 50%,  #f4f4f4 100%);"></span></a>
+                            </ul>
+        </li>
+        <li>
+            Вид списка
+            <ul class="list">
+                <a href="/users/grid/disable" class="">Классический</a>
+                <a href="/users/grid/enable" class="selected">Плитка</a>
+            </ul>
+        </li>
+    </ul>
+</div>
+
+    <a href="/users/skin/2" class="skin-switch button">
+        <span class="day">
+            <svg>
+                <use xlink:href="/static/default/images/icons.svg#day"></use>
+            </svg>
+        </span>
+        <span class="night">
+            <svg>
+                <use xlink:href="/static/default/images/icons.svg#night"></use>
+            </svg>
+        </span>
+    </a>
+
+                        </div>
+                    <div class="main-column__content">
+                        <div class="branding-head">
+                            <div id="cl_widget_partner_4" class="wrapper__partner"></div>                        </div>
+                            <div id="cl_widget_partner_1" class="page-wrapper__partner"></div>
+    <div class="body-rect updates">
+        <div class="video-updates-block background-block">
+            <div class="page-wrapper__header">
+                <div class="title">
+                    <svg>
+                        <use xlink:href="/static/default/images/icons.svg#updates"></use>
+                    </svg>
+                    Обновления
+                </div>
+            </div>
+                        <div class="video-updates last-video">
+                <div class="cover">
+                    <div class="cover_play "  data-id="49340"><a class="cover_refferer" href="/video/49340" data-id="49340"></a><span></span></div>
+                    <a   id="cover_49340" data-id="49340" href="#"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/91677d6ba548326b86a507b044071b927158cf59.jpg' );">
+                    </a>
+                </div>
+                <h2 class="title">
+                    <a href="/video/49340" data-id="49340" id='video_49340_title'>
+                        Солнце сквозь дождь
+                    </a>
+                </h2>
+                                    <div class="original-title">Jin Tian Shi Tai Yang Yu</div>
+                                <ul class="info">
+                    <li class="genres">
+                                                    Драма,&nbsp;                                                    Романтика                                            </li>
+                    <li class="description">
+                        Чжэн Юй, студентка биологического факультета, сталкиваясь с финансовыми трудностями, не покладая рук борется за стипендию. Но все её усилия оказываются под угрозой, когда после годичного перерыва, выз...
+                    </li>
+                </ul>
+                <div class="indexes">
+                    <div class="kinopoisk">
+    <a class="index" href="#">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        0.0
+    </a>
+</div>
+
+                    <div class="comments">
+                        <a href="#" data-id="49340" data-comments="true">
+                            <svg>
+                                <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                            </svg>
+                            0
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="videoList">
+                                                            <div class="video-updates-date">10.11.2026</div>
+                                                                                        <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="48895"><a class="cover_refferer" href="/video/48895" data-id="48895"></a><span></span></div>
+        <a href="/video/48895"  id="cover_48895" href="#" data-id="48895"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/3d2698f7e3b2789dc4dc2d2b10c49fabcf9a0124.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/3d2698f7e3b2789dc4dc2d2b10c49fabcf9a0124.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a class="index" href="#">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        0.0
+    </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="48895" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                3
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-48895" data-id="48895">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>5</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/48895" data-id="48895" id='video_48895_title' title="Грех">Грех</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 2
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 3
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> ColdFilm             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="47418"><a class="cover_refferer" href="/video/47418" data-id="47418"></a><span></span></div>
+        <a href="/video/47418"  id="cover_47418" href="#" data-id="47418"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/8f775c7f7319bfcc7b780115a1630c6247a821c6.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/8f775c7f7319bfcc7b780115a1630c6247a821c6.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a target="__blank" class="index" href="http://www.kinopoisk.ru/film/10248813">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        7.7
+            </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="47418" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                0
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-47418" data-id="47418">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>5</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/47418" data-id="47418" id='video_47418_title' title="Между">Между</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 2
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 167
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> Любительский             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="47912"><a class="cover_refferer" href="/video/47912" data-id="47912"></a><span></span></div>
+        <a href="/video/47912"  id="cover_47912" href="#" data-id="47912"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/4c94848d2c739acc1206a990ea4feae0892e1cd4.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/4c94848d2c739acc1206a990ea4feae0892e1cd4.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a target="__blank" class="index" href="http://www.kinopoisk.ru/film/11054388">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        6.7
+            </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="47912" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                0
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-47912" data-id="47912">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>6</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/47912" data-id="47912" id='video_47912_title' title="ЦРУ">ЦРУ</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 2
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 5
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> RuDub             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="17932"><a class="cover_refferer" href="/video/17932" data-id="17932"></a><span></span></div>
+        <a href="/video/17932"  id="cover_17932" href="#" data-id="17932"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/cbfca4c6756a37cc78cf98301ce1becef3b87d79.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/cbfca4c6756a37cc78cf98301ce1becef3b87d79.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a target="__blank" class="index" href="http://www.kinopoisk.ru/film/913425">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        7.6
+            </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="17932" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                3
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-17932" data-id="17932">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>50</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/17932" data-id="17932" id='video_17932_title' title="Медики Чикаго">Медики Чикаго</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 12
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 5
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> Профессиональный             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="25030"><a class="cover_refferer" href="/video/25030" data-id="25030"></a><span></span></div>
+        <a href="/video/25030"  id="cover_25030" href="#" data-id="25030"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/da24cb322740e4999ac21516e563ff7bc3bd9463.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/da24cb322740e4999ac21516e563ff7bc3bd9463.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a target="__blank" class="index" href="http://www.kinopoisk.ru/film/1138889">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        6.8
+            </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="25030" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                2
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-25030" data-id="25030">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>44</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/25030" data-id="25030" id='video_25030_title' title="ФБР">ФБР</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 9
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 5
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> Профессиональный             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="49100"><a class="cover_refferer" href="/video/49100" data-id="49100"></a><span></span></div>
+        <a href="/video/49100"  id="cover_49100" href="#" data-id="49100"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/69c4c66cc98ea06389ab374dae667982cd618982.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/69c4c66cc98ea06389ab374dae667982cd618982.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a target="__blank" class="index" href="http://www.kinopoisk.ru/film/13796704">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        0.0
+            </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="49100" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                0
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-49100" data-id="49100">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>4</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/49100" data-id="49100" id='video_49100_title' title="Частные сыщики: Западное побережье">Частные сыщики: Западное побережье</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 1
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 6
+            </li>
+                            <li class="translation">
+                <strong>Перевод:</strong> RuDub             </li>
+                        <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                                            <div class="video-updates">
+    <div class="cover">
+        <div class="cover_play " data-id="36014"><a class="cover_refferer" href="/video/36014" data-id="36014"></a><span></span></div>
+        <a href="/video/36014"  id="cover_36014" href="#" data-id="36014"  style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/8bf32ebe4d7daba2cb90c41e613c9023b4e17fe7.jpg' );">
+            <div class="large" style="background-image: url( 'http://video.karelia.pro/uploads/images/thumbs/8bf32ebe4d7daba2cb90c41e613c9023b4e17fe7.jpg' );">
+            </div>
+        </a>
+    </div>
+    <div class="indexes">
+        <div class="kinopoisk">
+    <a class="index" href="#">
+        <svg>
+            <use xlink:href="/static/default/images/icons.svg#kinopoisk"></use>
+        </svg>
+        0.0
+    </a>
+</div>
+
+        <div class="comments">
+            <a href="#" data-id="36014" data-comments="true">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#comments"></use>
+                </svg>
+                0
+            </a>
+        </div>
+
+        <div>
+            <a title="Мне нравится" href="#" class="like like-36014" data-id="36014">
+                <svg>
+                    <use xlink:href="/static/default/images/icons.svg#like"></use>
+                </svg>
+                <span>13</span>
+            </a>
+        </div>
+    </div>
+    <h2 class="title">
+        <a href="/video/36014" data-id="36014" id='video_36014_title' title="Гастротур">Гастротур</a>
+    </h2>
+    <ul class="info">
+                    <li>
+                <strong>Сезон:</strong> 10
+            </li>
+                            <li>
+                <strong>Эпизод:</strong> 2
+            </li>
+                                <li class="update-time" style="display:none;">10.11.2026</li>
+    </ul>
+
+</div>
+                                                                                                        <div class="video-updates-date">09.11.2026</div>
+                                                                                        
+</div></div></body></html>

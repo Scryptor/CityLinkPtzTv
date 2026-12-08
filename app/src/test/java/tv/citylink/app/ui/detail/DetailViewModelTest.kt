@@ -1,0 +1,208 @@
+package tv.citylink.app.ui.detail
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import tv.citylink.app.data.ContentRepository
+import tv.citylink.app.data.LibraryRepository
+import tv.citylink.app.data.SettingsStore
+import tv.citylink.app.data.SkipRepository
+import tv.citylink.app.data.WatchRepository
+import tv.citylink.app.data.api.ApiJson
+import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.data.api.dto.WatchProgressDto
+import tv.citylink.app.data.api.fixture
+import tv.citylink.app.testutil.FakeApi
+import tv.citylink.app.testutil.MainDispatcherRule
+import tv.citylink.app.ui.nav.Detail
+import java.util.concurrent.ConcurrentHashMap
+
+private fun ep(id: Int, s: Int, e: Int, pos: Int = 0, dur: Int = 0, watched: Boolean = false) =
+    EpisodeDto(id = id, seasonId = 100 + s, seasonNum = s, episodeNum = e, positionSec = pos, durationSec = dur, watched = watched)
+
+private fun series(vararg seasons: List<EpisodeDto>, wp: WatchProgressDto? = null, status: String = "", rating: Int? = null) = ContentDto(
+    id = 7, title = "Сериал", contentType = "series", watchProgress = wp, libraryStatus = status, libraryRating = rating,
+    seasons = seasons.mapIndexed { i, eps -> SeasonDto(id = 101 + i, seasonNum = i + 1, episodes = eps) },
+)
+
+class DetailViewModelTest {
+    @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val api = FakeApi()
+    private val pending = ConcurrentHashMap<String, ContentDto>()
+    private lateinit var watch: WatchRepository
+
+    private fun vm(route: Detail = Detail(id = 7)): DetailViewModel {
+        val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(main.dispatcher + SupervisorJob())) {
+            tmp.newFile("s.preferences_pb").also { it.delete() }
+        }
+        watch = WatchRepository(api)
+        return DetailViewModel(
+            route, ContentRepository(api), LibraryRepository(api), watch, SkipRepository(api),
+            SettingsStore(store, CoroutineScope(main.dispatcher + SupervisorJob())), pending,
+        )
+    }
+
+    @Test fun resolvesBySourceWhenIdZero() = runTest(main.dispatcher) {
+        val card = ContentDto(sourceSite = "serial", sourceId = 555, title = "Из каталога")
+        pending["serial:555"] = card
+        var sent: ContentDto? = null
+        api.onResolve = { sent = it; series(listOf(ep(1, 1, 1))) }
+        val vm = vm(Detail(sourceSite = "serial", sourceId = 555))
+        advanceUntilIdle()
+        assertEquals("Из каталога", sent?.title)
+        assertEquals(7, vm.state.value.content?.id)
+        assertFalse(vm.state.value.loading)
+    }
+
+    @Test fun errorStateOnFailure() = runTest(main.dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals("Сервер недоступен", vm.state.value.error)
+        api.onContent = { series(listOf(ep(1, 1, 1))) }
+        vm.retry()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun playLabelContinueSeries() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 4, watched = true), ep(2, 1, 5, pos = 754, dur = 1500)), wp = WatchProgressDto(episodeId = 2, positionSec = 754)) }
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals("Продолжить S1E5 (12:34)", vm.state.value.playLabel)
+        assertEquals(2, vm.state.value.playTarget?.id)
+    }
+
+    @Test fun playLabelFilm() = runTest(main.dispatcher) {
+        api.onContent = { ApiJson.decodeFromString<ContentDto>(fixture("detail_film.json")) }
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals("Смотреть", vm.state.value.playLabel)
+    }
+
+    @Test fun progressEventUpdatesEpisodeLocally() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1), ep(2, 1, 2)), listOf(ep(3, 2, 1))) }
+        val vm = vm()
+        advanceUntilIdle()
+        watch.saveProgress(7, 2, 600, 1500)
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(600, s.content!!.seasons[0].episodes[1].positionSec)
+        assertEquals("Продолжить S1E2 (10:00)", s.playLabel)
+        assertEquals("watching", s.content.libraryStatus)
+
+        // досмотр последней серии сезона → следующая (S2E1), сезон переключается
+        watch.saveProgress(7, 2, 1450, 1500)
+        advanceUntilIdle()
+        val s2 = vm.state.value
+        assertTrue(s2.content!!.seasons[0].episodes[1].watched)
+        assertEquals(3, s2.playTarget?.id)
+        assertEquals("Смотреть S2E1", s2.playLabel)
+        assertEquals(1, s2.seasonIndex)
+    }
+
+    @Test fun progressEventOtherContentIgnored() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1))) }
+        val vm = vm()
+        advanceUntilIdle()
+        watch.saveProgress(8, 1, 600, 1500)
+        advanceUntilIdle()
+        assertEquals(0, vm.state.value.content!!.seasons[0].episodes[0].positionSec)
+    }
+
+    @Test fun resetProgressClearsPositions() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1, pos = 100, dur = 1500), ep(2, 1, 2)), wp = WatchProgressDto(episodeId = 1, positionSec = 100)) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.resetProgress()
+        advanceUntilIdle()
+        assertTrue("dismiss:7" in api.calls)
+        assertNull(vm.state.value.content!!.watchProgress)
+        assertEquals(0, vm.state.value.content!!.seasons[0].episodes[0].positionSec)
+        assertEquals("Смотреть S1E1", vm.state.value.playLabel)
+    }
+
+    @Test fun setStatusNullRemoves() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1)), status = "planned", rating = 8) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.setStatus(null)
+        advanceUntilIdle()
+        assertTrue("remove:7" in api.calls)
+        assertEquals("", vm.state.value.content!!.libraryStatus)
+        assertNull(vm.state.value.content!!.libraryRating)
+        vm.setStatus("completed")
+        advanceUntilIdle()
+        assertTrue("upsert:7:completed:null" in api.calls)
+        assertEquals("completed", vm.state.value.content!!.libraryStatus)
+    }
+
+    @Test fun ratingTogglesAndDefaultsStatus() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1))) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.setRating(8)
+        advanceUntilIdle()
+        assertEquals(8, vm.state.value.content!!.libraryRating)
+        assertEquals("watching", vm.state.value.content!!.libraryStatus)
+        vm.setRating(8) // повторно та же — снять
+        advanceUntilIdle()
+        assertTrue("upsert:7:null:0" in api.calls)
+        assertNull(vm.state.value.content!!.libraryRating)
+    }
+
+    @Test fun saveSkipUpdatesSeason() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1))) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.saveSkip(101, 5, 85, 90)
+        advanceUntilIdle()
+        assertEquals(85, vm.state.value.content!!.seasons[0].skipSegment?.introEndSec)
+        vm.saveSkip(101, 0, 0, 0)
+        advanceUntilIdle()
+        assertNull(vm.state.value.content!!.seasons[0].skipSegment)
+    }
+
+    @Test fun monoPersistsPerTitle() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 1, 1))) }
+        val vm = vm()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.mono)
+        vm.toggleMono()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.mono)
+    }
+}
+
+class DetailUiStateTest {
+    @Test fun singleSeasonHasNoTabs() {
+        assertFalse(DetailUiState(content = series(listOf(ep(1, 1, 1), ep(2, 1, 2)))).showSeasonTabs)
+        assertTrue(DetailUiState(content = series(listOf(ep(1, 1, 1)), listOf(ep(2, 2, 1)))).showSeasonTabs)
+    }
+
+    @Test fun episodesSectionHiddenForSingleFileFilm() {
+        val film = ContentDto(contentType = "film", seasons = listOf(SeasonDto(episodes = listOf(ep(1, 0, 0)))))
+        assertFalse(DetailUiState(content = film).showEpisodes)
+        val versions = film.copy(seasons = listOf(SeasonDto(episodes = listOf(ep(1, 0, 0), ep(2, 0, 0)))))
+        assertTrue(DetailUiState(content = versions).showEpisodes)
+    }
+
+    @Test fun formatTime() {
+        assertEquals("12:34", formatTime(754))
+        assertEquals("1:02:03", formatTime(3723))
+        assertEquals("0:05", formatTime(5))
+    }
+}

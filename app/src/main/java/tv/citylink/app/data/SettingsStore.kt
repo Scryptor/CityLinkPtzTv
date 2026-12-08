@@ -1,0 +1,103 @@
+package tv.citylink.app.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+enum class SkipMode { BUTTON, AUTO, OFF }
+
+data class AppSettings(
+    val autoplay: Boolean = true,
+    val controlsTimeoutMs: Int = 5000,
+    val seekStepSec: Int = 10,
+    val skipMode: SkipMode = SkipMode.BUTTON,
+    val saveIntervalMs: Int = 5000,
+    val uiScale: Int = 100,
+    val detailScale: Int = 100,
+    val lastUpdateCheck: Long = 0L,
+) {
+    companion object {
+        const val UI_SCALE_MIN = 50
+        const val UI_SCALE_MAX = 120
+    }
+}
+
+/** Замена localStorage веб-клиента (`Settings`). */
+class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineScope) {
+    private object K {
+        val autoplay = booleanPreferencesKey("autoplay")
+        val controlsTimeout = intPreferencesKey("controlsTimeoutMs")
+        val seekStep = intPreferencesKey("seekStepSec")
+        val skipMode = stringPreferencesKey("skipMode")
+        val saveInterval = intPreferencesKey("saveIntervalMs")
+        val uiScale = intPreferencesKey("uiScale")
+        val detailScale = intPreferencesKey("detailScale")
+        val lastUpdateCheck = longPreferencesKey("lastUpdateCheck")
+        val lastTvChannel = stringPreferencesKey("lastTvChannel")
+        val tvPreview = booleanPreferencesKey("tvPreview")
+        fun mono(contentId: Int) = booleanPreferencesKey("mono_$contentId")
+    }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            autoplay = this[K.autoplay] ?: d.autoplay,
+            controlsTimeoutMs = this[K.controlsTimeout] ?: d.controlsTimeoutMs,
+            seekStepSec = this[K.seekStep] ?: d.seekStepSec,
+            skipMode = this[K.skipMode]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: d.skipMode,
+            saveIntervalMs = this[K.saveInterval] ?: d.saveIntervalMs,
+            uiScale = (this[K.uiScale] ?: d.uiScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
+            detailScale = (this[K.detailScale] ?: d.detailScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
+            lastUpdateCheck = this[K.lastUpdateCheck] ?: d.lastUpdateCheck,
+        )
+    }
+
+    val settings: StateFlow<AppSettings> =
+        store.data.map { it.toSettings() }.stateIn(scope, SharingStarted.Eagerly, AppSettings())
+
+    /** Текущее значение с диска (для мест, где важна точность сразу после старта). */
+    suspend fun current(): AppSettings = store.data.first().toSettings()
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        store.edit { p ->
+            val s = transform(p.toSettings())
+            p[K.autoplay] = s.autoplay
+            p[K.controlsTimeout] = s.controlsTimeoutMs
+            p[K.seekStep] = s.seekStepSec
+            p[K.skipMode] = s.skipMode.name
+            p[K.saveInterval] = s.saveIntervalMs
+            p[K.uiScale] = s.uiScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
+            p[K.detailScale] = s.detailScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
+            p[K.lastUpdateCheck] = s.lastUpdateCheck
+        }
+    }
+
+    fun monoFor(contentId: Int): Flow<Boolean> = store.data.map { it[K.mono(contentId)] ?: false }
+
+    internal suspend fun lastTvChannel(): String? = store.data.first()[K.lastTvChannel]
+
+    internal suspend fun setLastTvChannel(url: String) {
+        store.edit { it[K.lastTvChannel] = url }
+    }
+
+    internal fun tvPreview(): Flow<Boolean> = store.data.map { it[K.tvPreview] ?: true }
+
+    internal suspend fun setTvPreview(enabled: Boolean) {
+        store.edit { it[K.tvPreview] = enabled }
+    }
+
+    suspend fun setMono(contentId: Int, on: Boolean) {
+        store.edit { if (on) it[K.mono(contentId)] = true else it.remove(K.mono(contentId)) }
+    }
+}

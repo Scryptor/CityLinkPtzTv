@@ -1,0 +1,146 @@
+package tv.citylink.app.ui.player
+
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import tv.citylink.app.player.ExoEngine
+import tv.citylink.app.ui.LocalAppContainer
+import tv.citylink.app.ui.components.isTelevision
+import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.nav.Player
+
+private fun KeyEvent.toPlayerKey(): PlayerKey? = when (key) {
+    Key.DirectionLeft -> PlayerKey.LEFT
+    Key.DirectionRight -> PlayerKey.RIGHT
+    Key.DirectionUp -> PlayerKey.UP
+    Key.DirectionDown -> PlayerKey.DOWN
+    Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> PlayerKey.ENTER
+    Key.Back, Key.Escape -> PlayerKey.BACK
+    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.Spacebar -> PlayerKey.PLAY_PAUSE
+    Key.MediaNext -> PlayerKey.NEXT
+    Key.MediaPrevious -> PlayerKey.PREV
+    else -> null
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
+    val container = LocalAppContainer.current
+    val appContext = LocalContext.current.applicationContext
+    val route = entry.toRoute<Player>()
+    // Движок создаётся в фабрике ViewModel и живёт столько же: пересоздание Activity
+    // не плодит второй ExoPlayer/MediaSession (Media3 требует уникальный ID сессии)
+    val vm = viewModel {
+        val engine = ExoEngine(appContext, container.okHttp, mono = false)
+        PlayerViewModel(
+            route.contentId, route.episodeId, container.content, container.watch, container.skip, container.settings.settings,
+            absolute = container::absolute, engine = engine,
+            loadMono = { container.settings.monoFor(route.contentId).first() },
+            saveMono = { container.settings.setMono(route.contentId, it) },
+            flushScope = container.appScope,
+        )
+    }
+    val engine = vm.engine as ExoEngine
+    val state by vm.state.collectAsStateWithLifecycle()
+    val player by engine.player.collectAsStateWithLifecycle()
+    val focus = remember { FocusRequester() }
+    val touchLayout = !isTelevision()
+
+    LaunchedEffect(Unit) {
+        focus.requestFocusWhenReady()
+        while (true) {
+            delay(500)
+            vm.tick()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
+    LaunchedEffect(state.exit) { if (state.exit) nav.popBackStack() }
+    BackHandler { vm.onKey(PlayerKey.BACK, repeat = false) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(focus)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                val k = e.toPlayerKey() ?: return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) vm.onKey(k, repeat = e.nativeKeyEvent.repeatCount > 0)
+                true // KeyUp тоже съедаем — иначе Back уйдёт в системный dispatcher
+            },
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    keepScreenOn = true
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    isFocusable = false
+                }
+            },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
+        PlayerOverlay(state, vm, touchLayout)
+    }
+}
+
+@Composable
+private fun PlayerOverlay(state: PlayerUiState, vm: PlayerViewModel, touchLayout: Boolean) {
+    Box(Modifier.fillMaxSize()) {
+        if (state.buffering && state.error == null) BufferingSpinner()
+        AnimatedVisibility(
+            !state.modalVisible && (state.controlsVisible || state.seekTarget != null),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            ControlsLayer(state, vm, touchLayout)
+        }
+        when {
+            state.error != null -> ErrorLayer(state.error, vm, touchLayout)
+            state.countdown != null -> NextCountdown(state.countdown, vm, touchLayout)
+            state.mark != null -> SkipMarkOverlay(state.mark, state, vm, touchLayout)
+            state.panel != null -> EpisodesPanel(state.panel, vm, touchLayout)
+            !state.controlsVisible -> state.skipButton?.let { SkipPill(it, vm::onSkipTap, touchLayout) }
+        }
+    }
+}

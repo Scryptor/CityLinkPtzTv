@@ -1,0 +1,488 @@
+package tv.citylink.app.ui.detail
+
+import tv.citylink.app.ui.components.requestFocusWhenReady
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.domain.ProgressLogic
+import tv.citylink.app.ui.LocalAppContainer
+import tv.citylink.app.ui.components.ActionButton
+import tv.citylink.app.ui.components.Badge
+import tv.citylink.app.ui.components.ErrorState
+import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.PivotScroll
+import tv.citylink.app.ui.components.SkeletonBox
+import tv.citylink.app.ui.components.Stepper
+import tv.citylink.app.ui.components.isTelevision
+import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.nav.Detail
+import tv.citylink.app.ui.nav.Player
+import tv.citylink.app.ui.theme.Insets
+import tv.citylink.app.ui.theme.Palette
+
+val STATUS_LABELS = linkedMapOf(
+    "watching" to "▶ Смотрю",
+    "planned" to "☆ Запланировано",
+    "completed" to "✓ Просмотрено",
+    "dropped" to "✕ Брошено",
+)
+
+@Composable
+fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
+    val container = LocalAppContainer.current
+    val route = entry.toRoute<Detail>()
+    val vm = viewModel {
+        DetailViewModel(route, container.content, container.library, container.watch, container.skip, container.settings, container.pendingResolve)
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+
+    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+        val c = state.content
+        when {
+            state.error != null && c == null -> ErrorState(state.error!!, onRetry = vm::retry)
+            c == null -> DetailSkeleton()
+            else -> DetailContent(
+                state, c, vm,
+                onPlay = { ep -> nav.navigate(Player(c.id, ep.id)) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        state.message?.let { msg ->
+            LaunchedEffect(msg) { delay(2500); vm.clearMessage() }
+            Text(
+                msg, color = Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
+                    .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailSkeleton() {
+    Row(Modifier.padding(horizontal = Insets.Horizontal, vertical = 48.dp)) {
+        SkeletonBox(Modifier.width(240.dp).height(360.dp))
+        Spacer(Modifier.width(40.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SkeletonBox(Modifier.width(520.dp).height(40.dp))
+            SkeletonBox(Modifier.width(300.dp).height(20.dp))
+            SkeletonBox(Modifier.width(700.dp).height(90.dp))
+            SkeletonBox(Modifier.width(260.dp).height(48.dp))
+        }
+    }
+}
+
+@Composable
+private fun DetailContent(
+    state: DetailUiState,
+    c: ContentDto,
+    vm: DetailViewModel,
+    onPlay: (EpisodeDto) -> Unit,
+    onBack: () -> Unit,
+) {
+    val container = LocalAppContainer.current
+    val tablet = !isTelevision()
+    var statusMenu by remember { mutableStateOf(false) }
+    var skipEditor by remember { mutableStateOf<SeasonDto?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
+    val playFocus = remember { FocusRequester() }
+    var initialFocusDone by remember { mutableStateOf(false) }
+
+    // Задник: полный постер, затемнённый
+    container.imageUrl(c.sourceSite, c.imageHash)?.let { url ->
+        AsyncImage(
+            model = url, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().alpha(0.28f),
+        )
+    }
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f))))
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
+
+    PivotScroll(80.dp) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp)) {
+            if (tablet) item(key = "back") {
+                ActionButton(
+                    "‹ Назад", onClick = onBack,
+                    modifier = Modifier.padding(start = Insets.Horizontal, bottom = 16.dp),
+                )
+            }
+            item(key = "hero") {
+                Hero(
+                    state, c, playFocus,
+                    onPlay = { state.playTarget?.let(onPlay) },
+                    onStatus = { statusMenu = true },
+                    onRating = vm::setRating,
+                    onMono = vm::toggleMono,
+                    onReset = { confirmReset = true },
+                    onRefresh = vm::refresh,
+                )
+            }
+            if (state.showEpisodes) {
+                if (state.showSeasonTabs) item(key = "tabs") {
+                    PivotScroll(Insets.Horizontal) {
+                        LazyRow(
+                            Modifier.focusRestorer().padding(top = 28.dp),
+                            contentPadding = PaddingValues(horizontal = Insets.Horizontal),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            itemsIndexed(c.seasons, key = { _, s -> s.id }) { i, s ->
+                                FilterChip(s.title.ifEmpty { "Сезон ${s.seasonNum}" }, i == state.seasonIndex, onClick = { vm.selectSeason(i) })
+                            }
+                        }
+                    }
+                }
+                item(key = "episodes") {
+                    val season = c.seasons.getOrNull(state.seasonIndex)
+                    if (season != null) EpisodesRow(c, season, state.playTarget, onPlay)
+                }
+                if (!c.isFilm) item(key = "skip") {
+                    c.seasons.getOrNull(state.seasonIndex)?.let { s -> SkipInfo(s, onEdit = { skipEditor = s }) }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(c.id) {
+        if (!initialFocusDone) {
+            playFocus.requestFocusWhenReady()
+            initialFocusDone = true
+        }
+    }
+
+    if (statusMenu) StatusMenu(c.libraryStatus, onPick = { vm.setStatus(it); statusMenu = false }, onDismiss = { statusMenu = false })
+    skipEditor?.let { s ->
+        SkipEditorDialog(s, onSave = { a, b, o -> vm.saveSkip(s.id, a, b, o); skipEditor = null }, onDismiss = { skipEditor = null })
+    }
+    if (confirmReset) tv.citylink.app.ui.home.ConfirmDialog(
+        title = "Сбросить прогресс просмотра «${c.title}»?",
+        confirm = "Сбросить",
+        onConfirm = { vm.resetProgress(); confirmReset = false },
+        onDismiss = { confirmReset = false },
+    )
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun Hero(
+    state: DetailUiState,
+    c: ContentDto,
+    playFocus: FocusRequester,
+    onPlay: () -> Unit,
+    onStatus: () -> Unit,
+    onRating: (Int) -> Unit,
+    onMono: () -> Unit,
+    onReset: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val container = LocalAppContainer.current
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.padding(horizontal = Insets.Horizontal)) {
+        Box(Modifier.width(240.dp).height(360.dp).background(Palette.Card, RoundedCornerShape(12.dp))) {
+            container.imageUrl(c.sourceSite, c.imageHash)?.let {
+                AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+        }
+        Spacer(Modifier.width(40.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.title, style = MaterialTheme.typography.displaySmall, color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (c.originalTitle.isNotEmpty() && c.originalTitle != c.title) {
+                Text(c.originalTitle, style = MaterialTheme.typography.titleLarge, color = Palette.TextDim, maxLines = 1)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (c.ratingKp > 0) Badge("КП ${"%.1f".format(java.util.Locale.US, c.ratingKp)}", Palette.AccentDim)
+                if (c.ratingImdb > 0) Badge("IMDb ${"%.1f".format(java.util.Locale.US, c.ratingImdb)}", Color(0xFF8D6E00))
+                c.libraryRating?.let { Badge("★$it", Palette.Purple) }
+                val meta = buildList {
+                    if (c.year > 0) add(c.year.toString())
+                    when { c.has1080 -> add("1080p"); c.has720 -> add("720p") }
+                    if (c.countries.isNotEmpty()) add(c.countries.joinToString(", ") { it.title })
+                }.joinToString(" · ")
+                Text(meta, style = MaterialTheme.typography.titleMedium, color = Palette.TextDim)
+            }
+            if (c.genres.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(c.genres.joinToString(", ") { it.title }, style = MaterialTheme.typography.titleMedium, color = Palette.Accent)
+            }
+            if (c.description.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.onTouchClick({ expanded = !expanded }),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color(0x22FFFFFF)),
+                    border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(1.dp, Color(0x55FFFFFF)))),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                ) {
+                    Text(
+                        c.description, style = MaterialTheme.typography.bodyLarge, color = Palette.Text.copy(alpha = 0.9f),
+                        maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+            }
+
+            state.content?.watchProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let { wp ->
+                Spacer(Modifier.height(12.dp))
+                val label = (if (wp.seasonNum > 0) "Сезон ${wp.seasonNum}, серия ${wp.episodeNum} — " else "") +
+                    "${formatTime(wp.positionSec)} / ${formatTime(wp.durationSec)}"
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.width(360.dp).height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((wp.positionSec.toFloat() / wp.durationSec).coerceIn(0f, 1f)).background(Palette.Accent, RoundedCornerShape(2.dp)))
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            FlowRow(
+                Modifier.focusRestorer { playFocus },
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionButton("▶  ${state.playLabel}", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(playFocus))
+                ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())
+                ActionButton(if (state.mono) "🔊 Моно: вкл" else "🔊 Моно", onClick = onMono, active = state.mono)
+                if (c.watchProgress != null) ActionButton("✕ Сбросить", onClick = onReset)
+                ActionButton("⟳", onClick = onRefresh)
+            }
+            Spacer(Modifier.height(14.dp))
+            FlowRow(
+                Modifier.focusRestorer(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Оценка:", style = MaterialTheme.typography.titleMedium, color = Palette.TextDim, modifier = Modifier.padding(end = 6.dp))
+                for (i in 1..10) {
+                    val active = (c.libraryRating ?: 0) >= i
+                    Surface(
+                        onClick = { onRating(i) },
+                        modifier = Modifier.size(40.dp).onTouchClick({ onRating(i) }),
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (active) Palette.Purple else Palette.Card,
+                            contentColor = Color.White,
+                            focusedContainerColor = Color.White,
+                            focusedContentColor = Color.Black,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("$i", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodesRow(c: ContentDto, season: SeasonDto, target: EpisodeDto?, onPlay: (EpisodeDto) -> Unit) {
+    val targetIdx = season.episodes.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
+    LaunchedEffect(season.id, target?.id) { listState.scrollToItem((targetIdx - 1).coerceAtLeast(0)) }
+    val defaultFocus = remember(season.id) { FocusRequester() }
+    PivotScroll(Insets.Horizontal) {
+        LazyRow(
+            state = listState,
+            modifier = Modifier.padding(top = 20.dp).focusRestorer { defaultFocus },
+            contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            itemsIndexed(season.episodes, key = { _, e -> e.id }) { i, e ->
+                EpisodeTile(
+                    e,
+                    title = if (c.isFilm) "Версия ${i + 1}" else "Серия ${e.episodeNum}",
+                    current = e.id == target?.id,
+                    onClick = { onPlay(e) },
+                    modifier = if (i == targetIdx) Modifier.focusRequester(defaultFocus) else Modifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeTile(e: EpisodeDto, title: String, current: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.width(240.dp).height(118.dp).onTouchClick(onClick),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (current) Palette.CardFocused else Palette.Card,
+            contentColor = Palette.Text,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color.Black,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = if (current) Border(BorderStroke(2.dp, Palette.Accent)) else Border.None,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    if (e.watched) Text("  ✓", style = MaterialTheme.typography.titleLarge, color = Palette.Accent)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    listOf(e.quality, e.translation, e.fileSize).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alpha(0.75f),
+                )
+            }
+            if (e.positionSec > 0 && e.durationSec > 0 && !ProgressLogic.isFinished(e.positionSec, e.durationSec)) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(e.positionSec.toFloat() / e.durationSec).background(Palette.Accent))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkipInfo(season: SeasonDto, onEdit: () -> Unit) {
+    val seg = season.skipSegment
+    val text = if (seg == null || (seg.introEndSec == 0 && seg.outroOffsetSec == 0)) {
+        "Заставка сезона не размечена — разметить можно в плеере (↓) или здесь"
+    } else buildList {
+        if (seg.introEndSec > 0) add("заставка ${formatTime(seg.introStartSec)}–${formatTime(seg.introEndSec)}")
+        if (seg.outroOffsetSec > 0) add("титры за ${formatTime(seg.outroOffsetSec)} до конца")
+    }.joinToString(", ").replaceFirstChar { it.uppercase() }
+    Row(
+        Modifier.padding(horizontal = Insets.Horizontal, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
+        ActionButton("Изменить", onClick = onEdit)
+    }
+}
+
+@Composable
+private fun StatusMenu(current: String, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(360.dp).background(Palette.Surface, RoundedCornerShape(16.dp)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val options = STATUS_LABELS.entries.map { it.key to it.value } + (null to "− Убрать")
+            options.forEachIndexed { i, (value, label) ->
+                val isCurrent = value == current || (value == null && current.isEmpty())
+                Surface(
+                    onClick = { onPick(value) },
+                    modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .onTouchClick({ onPick(value) }),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = if (isCurrent && value != null) Palette.AccentDim else Palette.Card,
+                        contentColor = Palette.Text,
+                        focusedContainerColor = Color.White,
+                        focusedContentColor = Color.Black,
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+                ) {
+                    Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkipEditorDialog(season: SeasonDto, onSave: (Int, Int, Int) -> Unit, onDismiss: () -> Unit) {
+    val tablet = !isTelevision()
+    val seg = season.skipSegment
+    var start by remember { mutableStateOf(seg?.introStartSec ?: 0) }
+    var end by remember { mutableStateOf(seg?.introEndSec ?: 0) }
+    var outro by remember { mutableStateOf(seg?.outroOffsetSec ?: 0) }
+    var editing by remember { mutableStateOf(-1) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+    Dialog(onDismissRequest = { if (editing >= 0) editing = -1 else onDismiss() }) {
+        Column(
+            Modifier.width(620.dp).background(Palette.Surface, RoundedCornerShape(16.dp)).padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Заставка: ${season.title.ifEmpty { "сезон ${season.seasonNum}" }}", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
+            Text(
+                if (tablet) "Кнопки − и + меняют время" else "Enter — изменить значение стрелками ←/→, Enter — готово",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim,
+            )
+            @Composable
+            fun field(idx: Int, label: String, value: Int, set: (Int) -> Unit, mod: Modifier = Modifier) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = MaterialTheme.typography.titleMedium, color = Palette.Text, modifier = Modifier.width(260.dp))
+                    Stepper(
+                        value = value, onChange = set, format = ::formatTime, modifier = mod, step = 1, max = 3 * 3600,
+                        editing = editing == idx, onEditingChange = { editing = if (it) idx else -1 },
+                    )
+                }
+            }
+            field(0, "Начало заставки", start, { start = it }, Modifier.focusRequester(first))
+            field(1, "Конец заставки", end, { end = it })
+            field(2, "Титры: за сколько до конца", outro, { outro = it })
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionButton("Сохранить", onClick = { onSave(minOf(start, end), maxOf(start, end), outro) }, primary = true)
+                ActionButton("Сбросить", onClick = { onSave(0, 0, 0) })
+                ActionButton("Отмена", onClick = onDismiss)
+            }
+        }
+    }
+}

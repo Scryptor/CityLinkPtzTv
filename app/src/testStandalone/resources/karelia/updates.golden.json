@@ -1,0 +1,85 @@
+[
+ {
+  "ID": 49340,
+  "Title": "Солнце сквозь дождь",
+  "OriginalTitle": "Jin Tian Shi Tai Yang Yu",
+  "Description": "Чжэн Юй, студентка биологического факультета, сталкиваясь с финансовыми трудностями, не покладая рук борется за стипендию. Но все её усилия оказываются под угрозой, когда после годичного перерыва, выз...",
+  "Genres": [
+   "Драма",
+   "Романтика"
+  ],
+  "RatingKP": 0,
+  "RatingKPID": "",
+  "ImageHash": "91677d6ba548326b86a507b044071b927158cf59.jpg"
+ },
+ {
+  "ID": 48895,
+  "Title": "Грех",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 0,
+  "RatingKPID": "",
+  "ImageHash": "3d2698f7e3b2789dc4dc2d2b10c49fabcf9a0124.jpg"
+ },
+ {
+  "ID": 47418,
+  "Title": "Между",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 7.7,
+  "RatingKPID": "10248813",
+  "ImageHash": "8f775c7f7319bfcc7b780115a1630c6247a821c6.jpg"
+ },
+ {
+  "ID": 47912,
+  "Title": "ЦРУ",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 6.7,
+  "RatingKPID": "11054388",
+  "ImageHash": "4c94848d2c739acc1206a990ea4feae0892e1cd4.jpg"
+ },
+ {
+  "ID": 17932,
+  "Title": "Медики Чикаго",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 7.6,
+  "RatingKPID": "913425",
+  "ImageHash": "cbfca4c6756a37cc78cf98301ce1becef3b87d79.jpg"
+ },
+ {
+  "ID": 25030,
+  "Title": "ФБР",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 6.8,
+  "RatingKPID": "1138889",
+  "ImageHash": "da24cb322740e4999ac21516e563ff7bc3bd9463.jpg"
+ },
+ {
+  "ID": 49100,
+  "Title": "Частные сыщики: Западное побережье",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 0,
+  "RatingKPID": "13796704",
+  "ImageHash": "69c4c66cc98ea06389ab374dae667982cd618982.jpg"
+ },
+ {
+  "ID": 36014,
+  "Title": "Гастротур",
+  "OriginalTitle": "",
+  "Description": "",
+  "Genres": null,
+  "RatingKP": 0,
+  "RatingKPID": "",
+  "ImageHash": "8bf32ebe4d7daba2cb90c41e613c9023b4e17fe7.jpg"
+ }
+]

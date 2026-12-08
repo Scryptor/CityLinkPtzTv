@@ -1,0 +1,1364 @@
+{
+ "videos": [
+  {
+   "id": 22336,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Дом Фарфора",
+   "originalTitle": null,
+   "description": "1982 год. Катя Королева, спортсменка и красавица, вынуждена бежать из Белгорода в Москву. Старшая сестра Аня устраивает ее продавщицей в Дом фарфора, где Катя знакомится с импозантным генералом КГБ Лужиным. Катя не знает о «сотрудничестве» сестры и Лужина и новом задании Ани — американце Греге, при помощи которого Лужин планирует сделать карьеру на Западе. Накануне смерти Брежнева Лужин и Семен Гроссман, директор Дома фарфора и приближенный Щелокова, становятся ключевыми фигурами в противостоянии МВД и КГБ. Катя невольно оказывается в самом центре этого противостояния, хотя ее единственное желание — просто быть рядом с любимым мужчиной. Странная смерть Грега, арест отца и сына Гроссманов, тайна собственной семьи, пострадавшей в годы репрессий, заставляют Катю понять, что иногда труднее всего осуществить самые простые желания. Но даже в самых страшных сказках ей хотелось верить в счастливый конец…",
+   "company": "Продюсерский центр «Среда»",
+   "directorsCache": [
+    {
+     "name": "Олег Асадулин",
+     "id": 51071,
+     "videosCount": 0,
+     "kinopoiskPersonId": 751571
+    }
+   ],
+   "year": 2016,
+   "image": "6e83d34af1e2f26a7f705237ffa40a0341d936cf.jpeg",
+   "imagePath": "/uploads/images/6e83d34af1e2f26a7f705237ffa40a0341d936cf.jpeg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 6,
+   "imdbIndex": null,
+   "imdbVotesCount": null,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 7.3,
+   "kinopoiskVotesCount": 56196,
+   "kinopoiskId": "993592",
+   "kinopoiskLastUpdate": {
+    "date": "2026-04-22 02:15:15.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 12,
+   "createTime": {
+    "date": "2017-10-31 01:43:02.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2017-11-03 08:43:16.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 2,
+   "folder": "Дом Фарфора",
+   "seeCount": 2150,
+   "downloadCount": 169,
+   "playCount": 2894,
+   "actorsCache": [
+    {
+     "name": "Стася Милославская",
+     "id": 83457,
+     "videosCount": 28,
+     "kinopoiskPersonId": 3702552
+    },
+    {
+     "name": "Анатолий Белый",
+     "id": 2230,
+     "videosCount": 62,
+     "kinopoiskPersonId": 310694
+    },
+    {
+     "name": "Игорь Миркурбанов",
+     "id": 2127,
+     "videosCount": 37,
+     "kinopoiskPersonId": 284706
+    },
+    {
+     "name": "Валерия Куликова",
+     "id": 97159,
+     "videosCount": 10,
+     "kinopoiskPersonId": 3647730
+    },
+    {
+     "name": "Юлия Ауг",
+     "id": 23632,
+     "videosCount": 68,
+     "kinopoiskPersonId": 284736
+    },
+    {
+     "name": "Илья Антоненко",
+     "id": 77935,
+     "videosCount": 20,
+     "kinopoiskPersonId": 4026032
+    },
+    {
+     "name": "Никита Волков",
+     "id": 65864,
+     "videosCount": 32,
+     "kinopoiskPersonId": 3295068
+    },
+    {
+     "name": "Наталия Вдовина",
+     "id": 29026,
+     "videosCount": 36,
+     "kinopoiskPersonId": 269760
+    },
+    {
+     "name": "Алексей Вертков",
+     "id": 22088,
+     "videosCount": 40,
+     "kinopoiskPersonId": 1522572
+    },
+    {
+     "name": "Елена Дробышева",
+     "id": 14080,
+     "videosCount": 27,
+     "kinopoiskPersonId": 273012
+    },
+    {
+     "name": "Иван Мамонов",
+     "id": 38341,
+     "videosCount": 48,
+     "kinopoiskPersonId": 1746523
+    },
+    {
+     "name": "Алексей Поляков",
+     "id": 72212,
+     "videosCount": 11,
+     "kinopoiskPersonId": 2672228
+    },
+    {
+     "name": "Рената Пиотровски",
+     "id": 18083,
+     "videosCount": 8,
+     "kinopoiskPersonId": 1773702
+    },
+    {
+     "name": "Анна Цуканова-Котт",
+     "id": 72979,
+     "videosCount": 40,
+     "kinopoiskPersonId": 904647
+    },
+    {
+     "name": "Пётр Юрченков",
+     "id": 43956,
+     "videosCount": 13,
+     "kinopoiskPersonId": 1043539
+    },
+    {
+     "name": "Максим Пинскер",
+     "id": 40340,
+     "videosCount": 50,
+     "kinopoiskPersonId": 1620662
+    },
+    {
+     "name": "Игорь Климов",
+     "id": 89049,
+     "videosCount": 74,
+     "kinopoiskPersonId": 910841
+    },
+    {
+     "name": "Диана Морозова",
+     "id": 12712,
+     "videosCount": 3,
+     "kinopoiskPersonId": 1632709
+    },
+    {
+     "name": "Сергей Власов",
+     "id": 313758,
+     "videosCount": 66,
+     "kinopoiskPersonId": 2212707
+    },
+    {
+     "name": "Ольга Нефедова",
+     "id": 92528,
+     "videosCount": 26,
+     "kinopoiskPersonId": 1311950
+    },
+    {
+     "name": "Иван Мацкевич",
+     "id": 22303,
+     "videosCount": 43,
+     "kinopoiskPersonId": 269622
+    },
+    {
+     "name": "Сергей Прокопич",
+     "id": 18997,
+     "videosCount": 54,
+     "kinopoiskPersonId": 1861752
+    },
+    {
+     "name": "Тамара Муженко",
+     "id": 43283,
+     "videosCount": 47,
+     "kinopoiskPersonId": 295003
+    },
+    {
+     "name": "Тамара Миронова",
+     "id": 26013,
+     "videosCount": 46,
+     "kinopoiskPersonId": 1744173
+    },
+    {
+     "name": "Сергей Кравец",
+     "id": 63644,
+     "videosCount": 5,
+     "kinopoiskPersonId": 2643723
+    },
+    {
+     "name": "Анатолий Голуб",
+     "id": 28101,
+     "videosCount": 71,
+     "kinopoiskPersonId": 1629467
+    },
+    {
+     "name": "Юлианна Михневич",
+     "id": 86887,
+     "videosCount": 52,
+     "kinopoiskPersonId": 2460366
+    },
+    {
+     "name": "Оксана Лесная",
+     "id": 11214,
+     "videosCount": 30,
+     "kinopoiskPersonId": 1456248
+    },
+    {
+     "name": "Михаил Клименко",
+     "id": 162687,
+     "videosCount": 28,
+     "kinopoiskPersonId": 2340990
+    },
+    {
+     "name": "Сергей Пукита",
+     "id": 73991,
+     "videosCount": 25,
+     "kinopoiskPersonId": 1861747
+    },
+    {
+     "name": "Татьяна Гаркуша",
+     "id": 33195,
+     "videosCount": 11,
+     "kinopoiskPersonId": 273246
+    },
+    {
+     "name": "Валерий Воротынский",
+     "id": 162686,
+     "videosCount": 27,
+     "kinopoiskPersonId": 3714786
+    },
+    {
+     "name": "Татьяна Попова",
+     "id": 149389,
+     "videosCount": 20,
+     "kinopoiskPersonId": 704561
+    },
+    {
+     "name": "Алёна Проданова",
+     "id": 212049,
+     "videosCount": 6,
+     "kinopoiskPersonId": 2214102
+    },
+    {
+     "name": "Александр Гиренок",
+     "id": 106086,
+     "videosCount": 37,
+     "kinopoiskPersonId": 2232000
+    },
+    {
+     "name": "Владимир Бутенко",
+     "id": 82408,
+     "videosCount": 34,
+     "kinopoiskPersonId": 4144162
+    },
+    {
+     "name": "Анна Маланкина",
+     "id": 18280,
+     "videosCount": 16,
+     "kinopoiskPersonId": 594202
+    },
+    {
+     "name": "Леонид Улащенко",
+     "id": 213396,
+     "videosCount": 24,
+     "kinopoiskPersonId": 1597576
+    },
+    {
+     "name": "Андрей Олиференко",
+     "id": 41978,
+     "videosCount": 43,
+     "kinopoiskPersonId": 1124603
+    },
+    {
+     "name": "Сергей Юревич",
+     "id": 97461,
+     "videosCount": 7,
+     "kinopoiskPersonId": 3489453
+    },
+    {
+     "name": "Максим Кречетов",
+     "id": 70428,
+     "videosCount": 29,
+     "kinopoiskPersonId": 2318110
+    },
+    {
+     "name": "Роман Замятин",
+     "id": 368426,
+     "videosCount": 2,
+     "kinopoiskPersonId": 2856584
+    },
+    {
+     "name": "Валентина Лосовская",
+     "id": 173675,
+     "videosCount": 21,
+     "kinopoiskPersonId": 1657644
+    },
+    {
+     "name": "Антон Жуков",
+     "id": 78486,
+     "videosCount": 35,
+     "kinopoiskPersonId": 2704568
+    },
+    {
+     "name": "Александр Брухацкий",
+     "id": 43282,
+     "videosCount": 36,
+     "kinopoiskPersonId": 1771796
+    },
+    {
+     "name": "Игорь Сигов",
+     "id": 18989,
+     "videosCount": 55,
+     "kinopoiskPersonId": 1124602
+    },
+    {
+     "name": "Николай Рябычин",
+     "id": 15350,
+     "videosCount": 42,
+     "kinopoiskPersonId": 1640864
+    },
+    {
+     "name": "Валерий Кащеев",
+     "id": 36070,
+     "videosCount": 32,
+     "kinopoiskPersonId": 1861751
+    },
+    {
+     "name": "Мария Бидула",
+     "id": 213757,
+     "videosCount": 6,
+     "kinopoiskPersonId": 2287735
+    },
+    {
+     "name": "Иван Гордиенко",
+     "id": 74891,
+     "videosCount": 30,
+     "kinopoiskPersonId": 1627451
+    },
+    {
+     "name": "Дмитрий Пустильник",
+     "id": 11219,
+     "videosCount": 37,
+     "kinopoiskPersonId": 1771359
+    },
+    {
+     "name": "Кирилл Новицкий",
+     "id": 88581,
+     "videosCount": 41,
+     "kinopoiskPersonId": 2318113
+    },
+    {
+     "name": "Игорь Подливальчев",
+     "id": 194958,
+     "videosCount": 28,
+     "kinopoiskPersonId": 695470
+    },
+    {
+     "name": "Никита Рулев",
+     "id": 212967,
+     "videosCount": 6,
+     "kinopoiskPersonId": 2276239
+    },
+    {
+     "name": "Евгения Кульбачная",
+     "id": 70618,
+     "videosCount": 12,
+     "kinopoiskPersonId": 2461017
+    },
+    {
+     "name": "Олег Коц",
+     "id": 52917,
+     "videosCount": 26,
+     "kinopoiskPersonId": 1597575
+    },
+    {
+     "name": "Евгения Жукович",
+     "id": 28957,
+     "videosCount": 19,
+     "kinopoiskPersonId": 1617315
+    },
+    {
+     "name": "Елена Гиренок",
+     "id": 212966,
+     "videosCount": 27,
+     "kinopoiskPersonId": 2808196
+    },
+    {
+     "name": "Регина Домбровская",
+     "id": 199301,
+     "videosCount": 8,
+     "kinopoiskPersonId": 1712877
+    },
+    {
+     "name": "Александр Пашкевич",
+     "id": 46427,
+     "videosCount": 24,
+     "kinopoiskPersonId": 2705450
+    },
+    {
+     "name": "Лариса Маршалова",
+     "id": 86890,
+     "videosCount": 26,
+     "kinopoiskPersonId": 704565
+    },
+    {
+     "name": "Александр Бранкевич",
+     "id": 72706,
+     "videosCount": 31,
+     "kinopoiskPersonId": 2311562
+    },
+    {
+     "name": "Павел Яскевич",
+     "id": 69311,
+     "videosCount": 19,
+     "kinopoiskPersonId": 1510126
+    },
+    {
+     "name": "Анастасия Боброва",
+     "id": 86195,
+     "videosCount": 22,
+     "kinopoiskPersonId": 2705448
+    },
+    {
+     "name": "Николай Кучиц",
+     "id": 70427,
+     "videosCount": 9,
+     "kinopoiskPersonId": 1888912
+    },
+    {
+     "name": "Зоя Фромичева-Корсакова",
+     "id": 198610,
+     "videosCount": 25,
+     "kinopoiskPersonId": 2301769
+    },
+    {
+     "name": "Андрей Градобоев",
+     "id": 75321,
+     "videosCount": 2,
+     "kinopoiskPersonId": 4553759
+    },
+    {
+     "name": "Борис Гергалов",
+     "id": 41980,
+     "videosCount": 6,
+     "kinopoiskPersonId": 1914911
+    },
+    {
+     "name": "Алеся Пуховая",
+     "id": 32441,
+     "videosCount": 49,
+     "kinopoiskPersonId": 1597559
+    },
+    {
+     "name": "Олег Евтеев",
+     "id": 73596,
+     "videosCount": 72,
+     "kinopoiskPersonId": 2804147
+    },
+    {
+     "name": "Вера Кавалерова",
+     "id": 48404,
+     "videosCount": 23,
+     "kinopoiskPersonId": 1712876
+    },
+    {
+     "name": "Анфиса Кафтанова",
+     "id": 180145,
+     "videosCount": 4,
+     "kinopoiskPersonId": 4483895
+    },
+    {
+     "name": "Александр Ефремов",
+     "id": 325724,
+     "videosCount": 33,
+     "kinopoiskPersonId": 1174440
+    },
+    {
+     "name": "Александр Ильин",
+     "id": 331926,
+     "videosCount": 36,
+     "kinopoiskPersonId": 3726043
+    },
+    {
+     "name": "Сергей Новицкий",
+     "id": 44280,
+     "videosCount": 35,
+     "kinopoiskPersonId": 2221877
+    },
+    {
+     "name": "Александр Вершинин",
+     "id": 64323,
+     "videosCount": 22,
+     "kinopoiskPersonId": 245677
+    },
+    {
+     "name": "Виктор Васильев",
+     "id": 22297,
+     "videosCount": 57,
+     "kinopoiskPersonId": 2970587
+    },
+    {
+     "name": "Олег Волчек",
+     "id": 212964,
+     "videosCount": 15,
+     "kinopoiskPersonId": 3654351
+    },
+    {
+     "name": "Дмитрий Чуйков",
+     "id": 417528,
+     "videosCount": 9,
+     "kinopoiskPersonId": 10146775
+    },
+    {
+     "name": "Алиса Авчинник",
+     "id": 212959,
+     "videosCount": 17,
+     "kinopoiskPersonId": 2838435
+    },
+    {
+     "name": "Евгений Ивкович",
+     "id": 52916,
+     "videosCount": 38,
+     "kinopoiskPersonId": 1600298
+    }
+   ],
+   "filesCount": 8,
+   "comments": {},
+   "commentsCount": 0,
+   "countriesCache": [
+    {
+     "id": 171,
+     "title": "Россия",
+     "code": "ru",
+     "videosCount": 2757
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 1,
+     "title": "Драма",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 5972
+    },
+    {
+     "id": 15,
+     "title": "Мелодрама",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 2085
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "",
+   "adult": false,
+   "hasRip": false,
+   "has720": false,
+   "has1080": true,
+   "has4k": false,
+   "has3d": false,
+   "info": null,
+   "disk": null,
+   "fs": 1,
+   "enableSmb": true
+  },
+  {
+   "id": 28634,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Входя в дом, оглянись",
+   "originalTitle": null,
+   "description": "В семье Антонины и Михаила Савостиных — самой богатой в районе — налицо мезальянс. Антонина слишком молода и красива для своего пожилого мужа. Но совместный бизнес и деньги порой привязывают людей крепче самой большой любви. Так бы и жили Савостины, если бы не приехал однажды к ним дальний родственник Артур.",
+   "company": "Маркес",
+   "directorsCache": [
+    {
+     "name": "Андрей Малюков",
+     "id": 18042,
+     "videosCount": 0,
+     "kinopoiskPersonId": 280671
+    }
+   ],
+   "year": 2019,
+   "image": "12a9740ca3edefc6bb1cb35f0cca6dcec26d3843.jpg",
+   "imagePath": "/uploads/images/12a9740ca3edefc6bb1cb35f0cca6dcec26d3843.jpg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 5,
+   "imdbIndex": null,
+   "imdbVotesCount": null,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 5.8,
+   "kinopoiskVotesCount": 3170,
+   "kinopoiskId": "1309169",
+   "kinopoiskLastUpdate": {
+    "date": "2026-07-20 02:15:16.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 16,
+   "createTime": {
+    "date": "2019-10-07 20:18:24.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2019-10-10 15:52:49.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 2,
+   "folder": "Входя в дом оглянись",
+   "seeCount": 1764,
+   "downloadCount": 84,
+   "playCount": 3552,
+   "actorsCache": [
+    {
+     "name": "Екатерина Гусева",
+     "id": 8496,
+     "videosCount": 41,
+     "kinopoiskPersonId": 238519
+    },
+    {
+     "name": "Александр Домогаров",
+     "id": 4802,
+     "videosCount": 50,
+     "kinopoiskPersonId": 248308
+    },
+    {
+     "name": "Владимир Гуськов",
+     "id": 359545,
+     "videosCount": 12,
+     "kinopoiskPersonId": 2802334
+    },
+    {
+     "name": "Кристина Асмус",
+     "id": 30966,
+     "videosCount": 30,
+     "kinopoiskPersonId": 1959253
+    },
+    {
+     "name": "Анна Уколова",
+     "id": 2500,
+     "videosCount": 87,
+     "kinopoiskPersonId": 703440
+    },
+    {
+     "name": "Василий Мищенко",
+     "id": 7501,
+     "videosCount": 58,
+     "kinopoiskPersonId": 171588
+    },
+    {
+     "name": "Александр Марушев",
+     "id": 31379,
+     "videosCount": 42,
+     "kinopoiskPersonId": 1917061
+    },
+    {
+     "name": "Анастасия Дьячук",
+     "id": 121814,
+     "videosCount": 4,
+     "kinopoiskPersonId": 3922544
+    },
+    {
+     "name": "Вячеслав Ковалев",
+     "id": 121815,
+     "videosCount": 6,
+     "kinopoiskPersonId": 1557533
+    },
+    {
+     "name": "Виктор Конухин",
+     "id": 70769,
+     "videosCount": 87,
+     "kinopoiskPersonId": 2224612
+    },
+    {
+     "name": "Марат Абдрахимов",
+     "id": 186918,
+     "videosCount": 17,
+     "kinopoiskPersonId": 1828422
+    },
+    {
+     "name": "Сергей Марухин",
+     "id": 69677,
+     "videosCount": 25,
+     "kinopoiskPersonId": 2216706
+    },
+    {
+     "name": "Никита Куманьков",
+     "id": 446311,
+     "videosCount": 2,
+     "kinopoiskPersonId": 3530625
+    },
+    {
+     "name": "Руслан Рудник",
+     "id": 410496,
+     "videosCount": 27,
+     "kinopoiskPersonId": 5808081
+    },
+    {
+     "name": "Всеволод Макаров",
+     "id": 72561,
+     "videosCount": 42,
+     "kinopoiskPersonId": 2289441
+    },
+    {
+     "name": "Владимир Колида",
+     "id": 81578,
+     "videosCount": 51,
+     "kinopoiskPersonId": 1993891
+    },
+    {
+     "name": "Людмила Галиаскарова",
+     "id": 156468,
+     "videosCount": 22,
+     "kinopoiskPersonId": 4252389
+    },
+    {
+     "name": "Дина Гартмон",
+     "id": 275512,
+     "videosCount": 9,
+     "kinopoiskPersonId": 5576833
+    },
+    {
+     "name": "Наталья Гребенкина",
+     "id": 71380,
+     "videosCount": 8,
+     "kinopoiskPersonId": 1656488
+    },
+    {
+     "name": "Елена Муравьева",
+     "id": 71645,
+     "videosCount": 77,
+     "kinopoiskPersonId": 1811443
+    },
+    {
+     "name": "Денис Старков",
+     "id": 73283,
+     "videosCount": 65,
+     "kinopoiskPersonId": 1663520
+    },
+    {
+     "name": "Андрей Никульский",
+     "id": 303032,
+     "videosCount": 28,
+     "kinopoiskPersonId": 10269551
+    }
+   ],
+   "filesCount": 8,
+   "comments": {},
+   "commentsCount": 0,
+   "countriesCache": [
+    {
+     "id": 171,
+     "title": "Россия",
+     "code": "ru",
+     "videosCount": 3211
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 15,
+     "title": "Мелодрама",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 2085
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "http://stream2.karelia.pro/2/8ea9d4aa13fb03e9b6070f4517b72542.mp4",
+   "adult": false,
+   "hasRip": true,
+   "has720": false,
+   "has1080": false,
+   "has4k": false,
+   "has3d": false,
+   "info": null,
+   "disk": null,
+   "fs": 1,
+   "enableSmb": true
+  },
+  {
+   "id": 25194,
+   "oldId": null,
+   "vipTopicId": 0,
+   "title": "Призраки дома на холме",
+   "originalTitle": "The Haunting of Hill House",
+   "description": "История семьи, которая долгое время жила в доме, населённом призраками. Годы спустя трагедия заставляет их вернуться в тот дом и встретиться лицом к лицу со злом, обитающим в его стенах.",
+   "company": "Universal Cable Productions",
+   "directorsCache": [
+    {
+     "name": "Майк Флэнаган",
+     "id": 269790,
+     "videosCount": 2,
+     "kinopoiskPersonId": 483426
+    }
+   ],
+   "year": 2018,
+   "image": "f8c1ba4d1ea9b0e73e8043da8ff17573100c9a9a.jpg",
+   "imagePath": "/uploads/images/f8c1ba4d1ea9b0e73e8043da8ff17573100c9a9a.jpg",
+   "file": null,
+   "localIndex": 0,
+   "localVotesCount": 72,
+   "imdbIndex": 8.5,
+   "imdbVotesCount": 324000,
+   "imdbId": "",
+   "imdbLastUpdate": null,
+   "kinopoiskIndex": 7.9,
+   "kinopoiskVotesCount": 85841,
+   "kinopoiskId": "1044279",
+   "kinopoiskLastUpdate": {
+    "date": "2026-02-27 02:15:15.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "pegi": 0,
+   "createTime": {
+    "date": "2018-10-12 17:27:05.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "updateTime": {
+    "date": "2019-01-09 21:40:36.000000",
+    "timezone_type": 3,
+    "timezone": "Europe/Moscow"
+   },
+   "trailerId": -1,
+   "approved": true,
+   "draft": false,
+   "type": 2,
+   "folder": "Призраки дома на холме",
+   "seeCount": 25437,
+   "downloadCount": 671,
+   "playCount": 29964,
+   "actorsCache": [
+    {
+     "name": "Михил Хёйсман",
+     "id": 65237,
+     "videosCount": 27,
+     "kinopoiskPersonId": 437964
+    },
+    {
+     "name": "Карла Гуджино",
+     "id": 158,
+     "videosCount": 57,
+     "kinopoiskPersonId": 1512
+    },
+    {
+     "name": "Генри Томас",
+     "id": 3449,
+     "videosCount": 38,
+     "kinopoiskPersonId": 2704
+    },
+    {
+     "name": "Элизабет Ризер",
+     "id": 5399,
+     "videosCount": 30,
+     "kinopoiskPersonId": 813
+    },
+    {
+     "name": "Оливер Джексон-Коэн",
+     "id": 26059,
+     "videosCount": 21,
+     "kinopoiskPersonId": 1774256
+    },
+    {
+     "name": "Кейт Сигел",
+     "id": 55414,
+     "videosCount": 12,
+     "kinopoiskPersonId": 1138950
+    },
+    {
+     "name": "Виктория Педретти",
+     "id": 135363,
+     "videosCount": 6,
+     "kinopoiskPersonId": 3862493
+    },
+    {
+     "name": "Лулу Уилсон",
+     "id": 61245,
+     "videosCount": 15,
+     "kinopoiskPersonId": 2881325
+    },
+    {
+     "name": "Маккенна Грейс",
+     "id": 86624,
+     "videosCount": 39,
+     "kinopoiskPersonId": 2854899
+    },
+    {
+     "name": "Пэкстон Синглтон",
+     "id": 160095,
+     "videosCount": 1,
+     "kinopoiskPersonId": 4594935
+    },
+    {
+     "name": "Джулиан Хиллиард",
+     "id": 125568,
+     "videosCount": 8,
+     "kinopoiskPersonId": 3742898
+    },
+    {
+     "name": "Вайолет Макгроу",
+     "id": 193171,
+     "videosCount": 11,
+     "kinopoiskPersonId": 4560609
+    },
+    {
+     "name": "Тимоти Хаттон",
+     "id": 6585,
+     "videosCount": 28,
+     "kinopoiskPersonId": 10214
+    },
+    {
+     "name": "Наталия Росминати",
+     "id": 50150,
+     "videosCount": 7,
+     "kinopoiskPersonId": 3241287
+    },
+    {
+     "name": "Энтони Руйвивар",
+     "id": 35817,
+     "videosCount": 28,
+     "kinopoiskPersonId": 18873
+    },
+    {
+     "name": "Саманта Слойан",
+     "id": 83202,
+     "videosCount": 19,
+     "kinopoiskPersonId": 579168
+    },
+    {
+     "name": "Аннабет Гиш",
+     "id": 26333,
+     "videosCount": 46,
+     "kinopoiskPersonId": 24870
+    },
+    {
+     "name": "Роберт Лонгстрит",
+     "id": 22284,
+     "videosCount": 26,
+     "kinopoiskPersonId": 43014
+    },
+    {
+     "name": "Олив Элиз Аберкромби",
+     "id": 168511,
+     "videosCount": 6,
+     "kinopoiskPersonId": 2578174
+    },
+    {
+     "name": "Джеймс Лэфферти",
+     "id": 13949,
+     "videosCount": 10,
+     "kinopoiskPersonId": 456324
+    },
+    {
+     "name": "Леви Трэн",
+     "id": 290047,
+     "videosCount": 11,
+     "kinopoiskPersonId": 3927178
+    },
+    {
+     "name": "Мэй Бадр",
+     "id": 458780,
+     "videosCount": 3,
+     "kinopoiskPersonId": 5284236
+    },
+    {
+     "name": "Федор Стир",
+     "id": 143054,
+     "videosCount": 10,
+     "kinopoiskPersonId": 1946247
+    },
+    {
+     "name": "Логан Медина",
+     "id": 112711,
+     "videosCount": 5,
+     "kinopoiskPersonId": 4797693
+    },
+    {
+     "name": "Мими Гулд",
+     "id": 385475,
+     "videosCount": 5,
+     "kinopoiskPersonId": 2578534
+    },
+    {
+     "name": "Джордан Кристи",
+     "id": 270442,
+     "videosCount": 6,
+     "kinopoiskPersonId": 3264124
+    },
+    {
+     "name": "Кэти Паркер",
+     "id": 32580,
+     "videosCount": 12,
+     "kinopoiskPersonId": 2261940
+    },
+    {
+     "name": "Элизабет Бечка",
+     "id": 123550,
+     "videosCount": 26,
+     "kinopoiskPersonId": 1196561
+    },
+    {
+     "name": "Бриттани Годфри",
+     "id": 458781,
+     "videosCount": 1,
+     "kinopoiskPersonId": 5303380
+    },
+    {
+     "name": "Анна Энгер",
+     "id": 57148,
+     "videosCount": 17,
+     "kinopoiskPersonId": 1482697
+    },
+    {
+     "name": "Джеймс Флэнеган",
+     "id": 110286,
+     "videosCount": 7,
+     "kinopoiskPersonId": 2261941
+    },
+    {
+     "name": "Кэти Карпентер",
+     "id": 97033,
+     "videosCount": 7,
+     "kinopoiskPersonId": 2972068
+    },
+    {
+     "name": "Эрианн Мартин",
+     "id": 161480,
+     "videosCount": 7,
+     "kinopoiskPersonId": 1133314
+    },
+    {
+     "name": "Трейс Мастерс",
+     "id": 402587,
+     "videosCount": 6,
+     "kinopoiskPersonId": 3813606
+    },
+    {
+     "name": "Дэвид Моретти",
+     "id": 159132,
+     "videosCount": 21,
+     "kinopoiskPersonId": 1112400
+    },
+    {
+     "name": "Селена Андусе",
+     "id": 117662,
+     "videosCount": 16,
+     "kinopoiskPersonId": 3791735
+    },
+    {
+     "name": "Полли Крэйг",
+     "id": 59307,
+     "videosCount": 8,
+     "kinopoiskPersonId": 7950
+    },
+    {
+     "name": "Нельсон Бонилья",
+     "id": 121420,
+     "videosCount": 22,
+     "kinopoiskPersonId": 987062
+    },
+    {
+     "name": "Кит А. Болден",
+     "id": 80934,
+     "videosCount": 24,
+     "kinopoiskPersonId": 1075185
+    },
+    {
+     "name": "Расс Тэмблин",
+     "id": 101604,
+     "videosCount": 9,
+     "kinopoiskPersonId": 3131
+    },
+    {
+     "name": "Сайда Аррика Экулона",
+     "id": 60368,
+     "videosCount": 27,
+     "kinopoiskPersonId": 11738
+    },
+    {
+     "name": "Эмбер Чейни",
+     "id": 159139,
+     "videosCount": 5,
+     "kinopoiskPersonId": 1094733
+    },
+    {
+     "name": "Джонатан Клейтман",
+     "id": 155118,
+     "videosCount": 3,
+     "kinopoiskPersonId": 1812709
+    },
+    {
+     "name": "Элан Гэйл",
+     "id": 205310,
+     "videosCount": 4,
+     "kinopoiskPersonId": 539340
+    },
+    {
+     "name": "Тиффани Денис Хоббс",
+     "id": 155057,
+     "videosCount": 12,
+     "kinopoiskPersonId": 4362198
+    },
+    {
+     "name": "Кэрри Уолронд Худ",
+     "id": 155084,
+     "videosCount": 12,
+     "kinopoiskPersonId": 373518
+    },
+    {
+     "name": "Wes Jetton",
+     "id": 290901,
+     "videosCount": 9,
+     "kinopoiskPersonId": 2941377
+    },
+    {
+     "name": "Тенайа Кливленд",
+     "id": 161361,
+     "videosCount": 7,
+     "kinopoiskPersonId": 678329
+    },
+    {
+     "name": "Курт Юе",
+     "id": 157459,
+     "videosCount": 41,
+     "kinopoiskPersonId": 2716037
+    },
+    {
+     "name": "Доминик Рэкано",
+     "id": 180816,
+     "videosCount": 6,
+     "kinopoiskPersonId": 1823164
+    },
+    {
+     "name": "Кристин Хорн",
+     "id": 80475,
+     "videosCount": 41,
+     "kinopoiskPersonId": 239546
+    },
+    {
+     "name": "Джастин Джеймс Бойкин",
+     "id": 189351,
+     "videosCount": 9,
+     "kinopoiskPersonId": 3695907
+    },
+    {
+     "name": "Дилан Партингтон",
+     "id": 458782,
+     "videosCount": 1,
+     "kinopoiskPersonId": 5367499
+    },
+    {
+     "name": "Чарли Слотер",
+     "id": 156930,
+     "videosCount": 3,
+     "kinopoiskPersonId": 4986248
+    },
+    {
+     "name": "Дж.П. Валенти",
+     "id": 99562,
+     "videosCount": 10,
+     "kinopoiskPersonId": 3090503
+    },
+    {
+     "name": "Крэйг Вельцбахер",
+     "id": 162234,
+     "videosCount": 14,
+     "kinopoiskPersonId": 726946
+    },
+    {
+     "name": "Эндрю С. МакМиллан",
+     "id": 159234,
+     "videosCount": 37,
+     "kinopoiskPersonId": 2815629
+    },
+    {
+     "name": "Джереми Эмблер",
+     "id": 91079,
+     "videosCount": 19,
+     "kinopoiskPersonId": 740411
+    },
+    {
+     "name": "Кэти Уолтон Пулли",
+     "id": 159389,
+     "videosCount": 18,
+     "kinopoiskPersonId": 2632831
+    },
+    {
+     "name": "Эшли Юкер",
+     "id": 159976,
+     "videosCount": 21,
+     "kinopoiskPersonId": 5003966
+    },
+    {
+     "name": "Томми Кэмпбелл",
+     "id": 458783,
+     "videosCount": 8,
+     "kinopoiskPersonId": 5046164
+    },
+    {
+     "name": "Эми Пэртэйн",
+     "id": 458784,
+     "videosCount": 1,
+     "kinopoiskPersonId": 5013279
+    },
+    {
+     "name": "Мелинда Расселл",
+     "id": 155087,
+     "videosCount": 7,
+     "kinopoiskPersonId": 1394617
+    },
+    {
+     "name": "Хуан Гаспар",
+     "id": 104032,
+     "videosCount": 36,
+     "kinopoiskPersonId": 3491965
+    },
+    {
+     "name": "Рейд Питтман",
+     "id": 155104,
+     "videosCount": 8,
+     "kinopoiskPersonId": 5365374
+    },
+    {
+     "name": "Мэйсон Пайк",
+     "id": 155111,
+     "videosCount": 64,
+     "kinopoiskPersonId": 2767665
+    },
+    {
+     "name": "Видал Рубен",
+     "id": 155127,
+     "videosCount": 25,
+     "kinopoiskPersonId": 3785577
+    },
+    {
+     "name": "Бенжамин Уивер",
+     "id": 155122,
+     "videosCount": 26,
+     "kinopoiskPersonId": 2924057
+    },
+    {
+     "name": "Энардо Родригес",
+     "id": 154601,
+     "videosCount": 12,
+     "kinopoiskPersonId": 4650595
+    },
+    {
+     "name": "Джошуа Стивен Кэмпбелл",
+     "id": 458785,
+     "videosCount": 2,
+     "kinopoiskPersonId": 5072400
+    },
+    {
+     "name": "Даррел Дуан",
+     "id": 161092,
+     "videosCount": 8,
+     "kinopoiskPersonId": 6038216
+    },
+    {
+     "name": "Чад Дж. Вагнер",
+     "id": 154304,
+     "videosCount": 15,
+     "kinopoiskPersonId": 5291431
+    },
+    {
+     "name": "Джанетт Стаут",
+     "id": 280778,
+     "videosCount": 6,
+     "kinopoiskPersonId": 1489897
+    },
+    {
+     "name": "Лиза Джилбертсон",
+     "id": 445115,
+     "videosCount": 3,
+     "kinopoiskPersonId": 5422030
+    },
+    {
+     "name": "Уоррен Фрэнкс",
+     "id": 159251,
+     "videosCount": 1,
+     "kinopoiskPersonId": 6118764
+    }
+   ],
+   "filesCount": 10,
+   "comments": {},
+   "commentsCount": 3,
+   "countriesCache": [
+    {
+     "id": 198,
+     "title": "США",
+     "code": "us",
+     "videosCount": 9268
+    }
+   ],
+   "genresCache": [
+    {
+     "id": 1,
+     "title": "Драма",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 5972
+    },
+    {
+     "id": 12,
+     "title": "Ужасы",
+     "type": 0,
+     "link": "",
+     "adult": false,
+     "videosCount": 1523
+    }
+   ],
+   "favourite": false,
+   "bookmark": false,
+   "liked": false,
+   "converted": true,
+   "convertedUrl": "http://stream3.karelia.pro/d/cd2bbb0f8273cbcb59517acdb31b537d.mp4",
+   "adult": false,
+   "hasRip": false,
+   "has720": false,
+   "has1080": true,
+   "has4k": false,
+   "has3d": false,
+   "info": null,
+   "disk": null,
+   "fs": 2,
+   "enableSmb": true
+  }
+ ]
+}

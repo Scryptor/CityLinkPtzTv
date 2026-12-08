@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Круг с «play» в безопасной зоне адаптивной иконки (66 dp). Цвет — @color/brand_*. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,54m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54" android:startY="27"
+                android:endX="54" android:endY="81"
+                android:startColor="@color/brand_light"
+                android:endColor="@color/brand_dark" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#F0F0F0"
+        android:pathData="M48,41.5 L48,66.5 L68,54 Z" />
+</vector>

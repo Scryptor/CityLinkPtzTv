@@ -1,0 +1,129 @@
+package tv.citylink.app.local
+
+/**
+ * Схема — повторяет Postgres-миграции 001–006 сервера (без устаревшей `favorites`).
+ * Время — миллисекунды epoch. Новая версия = новый элемент [migrations].
+ */
+internal object Schema {
+    private val migrations: List<List<String>> = listOf(
+        listOf(
+            """CREATE TABLE content (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_site    TEXT    NOT NULL,
+                source_id      INTEGER NOT NULL,
+                title          TEXT    NOT NULL,
+                original_title TEXT    NOT NULL DEFAULT '',
+                description    TEXT    NOT NULL DEFAULT '',
+                content_type   TEXT    NOT NULL,
+                year           INTEGER NOT NULL DEFAULT 0,
+                rating_kp      REAL    NOT NULL DEFAULT 0,
+                rating_kp_id   TEXT    NOT NULL DEFAULT '',
+                rating_imdb    REAL    NOT NULL DEFAULT 0,
+                image_hash     TEXT    NOT NULL DEFAULT '',
+                has_720        INTEGER NOT NULL DEFAULT 0,
+                has_1080       INTEGER NOT NULL DEFAULT 0,
+                files_count    INTEGER NOT NULL DEFAULT 0,
+                created_at     INTEGER NOT NULL,
+                updated_at     INTEGER NOT NULL,
+                UNIQUE (source_site, source_id)
+            )""",
+            "CREATE INDEX idx_content_updated ON content(updated_at DESC)",
+
+            "CREATE TABLE genres (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL UNIQUE)",
+            """CREATE TABLE content_genres (
+                content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                genre_id   INTEGER NOT NULL REFERENCES genres(id),
+                PRIMARY KEY (content_id, genre_id)
+            )""",
+            "CREATE TABLE countries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL UNIQUE, code TEXT NOT NULL DEFAULT '')",
+            """CREATE TABLE content_countries (
+                content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                country_id INTEGER NOT NULL REFERENCES countries(id),
+                PRIMARY KEY (content_id, country_id)
+            )""",
+
+            """CREATE TABLE seasons (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                season_num INTEGER NOT NULL,
+                title      TEXT    NOT NULL DEFAULT '',
+                UNIQUE (content_id, season_num)
+            )""",
+            """CREATE TABLE episodes (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_id     INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                season_id      INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+                source_file_id INTEGER NOT NULL,
+                season_num     INTEGER NOT NULL DEFAULT 0,
+                episode_num    INTEGER NOT NULL DEFAULT 0,
+                title          TEXT    NOT NULL DEFAULT '',
+                quality        TEXT    NOT NULL DEFAULT '',
+                translation    TEXT    NOT NULL DEFAULT '',
+                hls_url        TEXT    NOT NULL DEFAULT '',
+                file_size      TEXT    NOT NULL DEFAULT '',
+                UNIQUE (content_id, source_file_id)
+            )""",
+            "CREATE INDEX idx_episodes_season ON episodes(season_id)",
+
+            """CREATE TABLE watch_progress (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_id   INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                episode_id   INTEGER REFERENCES episodes(id) ON DELETE SET NULL,
+                position_sec INTEGER NOT NULL DEFAULT 0,
+                duration_sec INTEGER NOT NULL DEFAULT 0,
+                completed    INTEGER NOT NULL DEFAULT 0,
+                watched_at   INTEGER NOT NULL,
+                UNIQUE (content_id, episode_id)
+            )""",
+            "CREATE INDEX idx_watch_progress_continue ON watch_progress(content_id, watched_at DESC) WHERE completed = 0",
+            "CREATE INDEX idx_watch_progress_recent ON watch_progress(watched_at DESC)",
+
+            """CREATE TABLE episodes_watched (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_id INTEGER NOT NULL REFERENCES content(id) ON DELETE CASCADE,
+                episode_id INTEGER NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+                watched_at INTEGER NOT NULL,
+                UNIQUE (content_id, episode_id)
+            )""",
+
+            """CREATE TABLE skip_segments (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                season_id        INTEGER NOT NULL UNIQUE REFERENCES seasons(id) ON DELETE CASCADE,
+                intro_start_sec  INTEGER NOT NULL DEFAULT 0,
+                intro_end_sec    INTEGER NOT NULL DEFAULT 0,
+                outro_offset_sec INTEGER NOT NULL DEFAULT 0,
+                updated_at       INTEGER NOT NULL
+            )""",
+
+            """CREATE TABLE user_library (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_id INTEGER NOT NULL UNIQUE REFERENCES content(id) ON DELETE CASCADE,
+                status     TEXT    NOT NULL DEFAULT 'watching'
+                           CHECK (status IN ('watching', 'planned', 'completed', 'dropped')),
+                rating     INTEGER CHECK (rating IS NULL OR (rating >= 1 AND rating <= 10)),
+                manual     INTEGER NOT NULL DEFAULT 0,
+                added_at   INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )""",
+            "CREATE INDEX idx_user_library_updated ON user_library(updated_at DESC)",
+
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        ),
+    )
+
+    val version: Int get() = migrations.size
+
+    fun migrate(tx: Tx) {
+        val current = tx.int("PRAGMA user_version")
+        if (current >= migrations.size) return
+        tx.exec("BEGIN IMMEDIATE")
+        try {
+            for (v in current until migrations.size) migrations[v].forEach { tx.exec(it) }
+            tx.exec("PRAGMA user_version = ${migrations.size}")
+            tx.exec("COMMIT")
+        } catch (e: Throwable) {
+            runCatching { tx.exec("ROLLBACK") }
+            throw e
+        }
+    }
+}

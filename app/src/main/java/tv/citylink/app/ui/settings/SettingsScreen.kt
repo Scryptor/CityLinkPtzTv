@@ -1,0 +1,205 @@
+package tv.citylink.app.ui.settings
+
+import tv.citylink.app.ui.components.requestFocusWhenReady
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.delay
+import tv.citylink.app.BuildConfig
+import tv.citylink.app.data.AppSettings
+import tv.citylink.app.data.SkipMode
+import tv.citylink.app.ui.LocalAppContainer
+import tv.citylink.app.update.UpdateControls
+import tv.citylink.app.ui.components.ActionButton
+import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.Stepper
+import tv.citylink.app.ui.components.isTelevision
+import tv.citylink.app.ui.theme.Insets
+import tv.citylink.app.ui.theme.Palette
+
+@Composable
+fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
+    val container = LocalAppContainer.current
+    val backendLabel = container.backend.description
+    val context = LocalContext.current
+    val vm = viewModel {
+        SettingsViewModel(
+            container.settings, container.content,
+            clearImages = {
+                SingletonImageLoader.get(context).let { loader ->
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
+            },
+        )
+    }
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val first = remember { FocusRequester() }
+    val tablet = !isTelevision()
+    var editingScale by remember { mutableStateOf(false) }
+    var editingDetailScale by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item { Text("Настройки", style = MaterialTheme.typography.headlineMedium, color = Palette.Text) }
+            item {
+                Choice(
+                    "Автовоспроизведение", "Следующая серия запускается после обратного отсчёта",
+                    listOf(true to "Вкл", false to "Выкл"), s.autoplay, Modifier.focusRequester(first),
+                ) { v -> vm.update { it.copy(autoplay = v) } }
+            }
+            item {
+                Choice(
+                    "Скрытие контролов", "Через сколько прячется панель плеера",
+                    listOf(3000 to "3 с", 5000 to "5 с", 8000 to "8 с", 0 to "Никогда"), s.controlsTimeoutMs,
+                ) { v -> vm.update { it.copy(controlsTimeoutMs = v) } }
+            }
+            item {
+                Choice(
+                    "Шаг перемотки", "При удержании ускоряется ×3 и ×6",
+                    listOf(5 to "5 с", 10 to "10 с", 15 to "15 с", 30 to "30 с"), s.seekStepSec,
+                ) { v -> vm.update { it.copy(seekStepSec = v) } }
+            }
+            item {
+                Choice(
+                    "Пропуск заставок", "Кнопка — предложить, Авто — пропускать сразу",
+                    listOf(SkipMode.BUTTON to "Кнопка", SkipMode.AUTO to "Авто", SkipMode.OFF to "Выкл"), s.skipMode,
+                ) { v -> vm.update { it.copy(skipMode = v) } }
+            }
+            item {
+                Choice(
+                    "Сохранение прогресса", "Как часто плеер сохраняет позицию просмотра",
+                    listOf(1000 to "1 с", 3000 to "3 с", 5000 to "5 с", 10000 to "10 с", 15000 to "15 с"), s.saveIntervalMs,
+                ) { v -> vm.update { it.copy(saveIntervalMs = v) } }
+            }
+            item {
+                SettingRow("Масштаб интерфейса", if (tablet) "Кнопки − и + меняют масштаб" else "Enter — изменить стрелками ←/→") {
+                    Stepper(
+                        value = s.uiScale, onChange = { v -> vm.update { it.copy(uiScale = v) } }, format = { "$it%" },
+                        min = AppSettings.UI_SCALE_MIN, max = AppSettings.UI_SCALE_MAX, step = 5,
+                        editing = editingScale, onEditingChange = { editingScale = it },
+                    )
+                }
+            }
+            item {
+                SettingRow("Масштаб страницы тайтла", "Дополнительно к общему масштабу") {
+                    Stepper(
+                        value = s.detailScale, onChange = { v -> vm.update { it.copy(detailScale = v) } }, format = { "$it%" },
+                        min = AppSettings.UI_SCALE_MIN, max = AppSettings.UI_SCALE_MAX, step = 5,
+                        editing = editingDetailScale, onEditingChange = { editingDetailScale = it },
+                    )
+                }
+            }
+            item {
+                SettingRow("Кеш картинок", "Постеры скачаются заново") {
+                    ActionButton("Очистить", onClick = vm::clearImageCache)
+                }
+            }
+            item {
+                SettingRow("Синхронизация", "Подтянуть обновления с karelia.pro сейчас") {
+                    ActionButton("Синхронизировать", onClick = vm::syncNow)
+                }
+            }
+            item {
+                SettingRow("Версия", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · $backendLabel") {
+                    if (container.updates != null) UpdateControls()
+                }
+            }
+        }
+
+        message?.let { msg ->
+            LaunchedEffect(msg) { delay(2500); vm.clearMessage() }
+            Text(
+                msg, color = Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
+                    .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(label: String, desc: String, control: @Composable () -> Unit) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
+    ) {
+        val labels: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier) {
+                Text(label, style = MaterialTheme.typography.titleLarge, color = Palette.Text)
+                Text(desc, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
+            }
+        }
+        if (!isTelevision() && maxWidth < 820.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                labels(Modifier)
+                control()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                labels(Modifier.width(420.dp))
+                control()
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun <T> Choice(
+    label: String,
+    desc: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    firstModifier: Modifier = Modifier,
+    onPick: (T) -> Unit,
+) {
+    SettingRow(label, desc) {
+        FlowRow(
+            Modifier.focusRestorer(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { i, (v, l) ->
+                FilterChip(l, v == selected, onClick = { onPick(v) }, modifier = if (i == 0) firstModifier else Modifier)
+            }
+        }
+    }
+}
