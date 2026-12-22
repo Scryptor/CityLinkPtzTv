@@ -17,6 +17,7 @@ serialization = "1.7.3"
 coroutines = "1.9.0"
 datastore = "1.1.1"
 junit = "4.13.2"
+testRunner = "1.6.2"
 profileinstaller = "1.4.1"
 sqlite = "2.5.0"
 sqliteJdbc = "3.46.1.0"
@@ -30,6 +31,9 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
 tv-material = { module = "androidx.tv:tv-material", version.ref = "tvMaterial" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

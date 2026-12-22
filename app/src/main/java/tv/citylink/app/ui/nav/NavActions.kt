@@ -8,12 +8,17 @@ import tv.citylink.app.data.api.dto.ContentDto
  * Открыть Detail. Тайтл не из БД (каталог/поиск, id == 0) открывается через resolve:
  * полная карточка кладётся в [AppContainer.pendingResolve] — серверу нужны её поля.
  */
-fun NavHostController.openDetail(item: ContentDto, container: AppContainer) {
+fun NavHostController.openDetail(
+    item: ContentDto,
+    container: AppContainer,
+    searchQuery: String = "",
+    searchType: String = "",
+) {
     if (item.id > 0) {
-        navigate(Detail(id = item.id))
+        navigate(Detail(id = item.id, searchQuery = searchQuery, searchType = searchType))
     } else {
         container.pendingResolve[resolveKey(item.sourceSite, item.sourceId)] = item
-        navigate(Detail(sourceSite = item.sourceSite, sourceId = item.sourceId))
+        navigate(Detail(sourceSite = item.sourceSite, sourceId = item.sourceId, searchQuery = searchQuery, searchType = searchType))
     }
 }
 

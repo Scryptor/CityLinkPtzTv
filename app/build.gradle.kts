@@ -15,6 +15,7 @@ android {
         applicationId = "tv.citylink.app"
         minSdk = 26
         targetSdk = 34
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = prop("versionCode").toInt()
         versionName = prop("versionName")
         buildConfigField("String", "SERVER_URL", "\"${prop("serverUrl")}\"")
@@ -127,6 +128,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    debugImplementation(libs.compose.ui.test.manifest)
     // JVM-тесты standalone гоняют настоящую SQLite через JDBC-адаптер к SQLiteDriver
     "testStandaloneImplementation"(libs.sqlite.jdbc)
 }

@@ -87,6 +87,9 @@ class DetailViewModel(
                     setContent(r.value, resetSeason = true)
                     _state.update { it.copy(loading = false) }
                     observeMono(r.value.id)
+                    if (route.searchQuery.isNotBlank()) {
+                        settings.searchHistory.record(r.value, route.searchQuery, route.searchType)
+                    }
                 }
                 is Result.Err -> _state.update { it.copy(loading = false, error = r.message) }
             }

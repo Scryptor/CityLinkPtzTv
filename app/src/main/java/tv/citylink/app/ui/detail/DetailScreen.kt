@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -329,11 +330,18 @@ private fun Hero(
 }
 
 @Composable
-private fun EpisodesRow(c: ContentDto, season: SeasonDto, target: EpisodeDto?, onPlay: (EpisodeDto) -> Unit) {
+internal fun EpisodesRow(
+    c: ContentDto,
+    season: SeasonDto,
+    target: EpisodeDto?,
+    onPlay: (EpisodeDto) -> Unit,
+) = key(season.id) {
+    // У каждого сезона свой LazyRow. Иначе focusRestorer при возврате к сериям
+    // повторно освобождает уже удалённую карточку предыдущего сезона.
     val targetIdx = season.episodes.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIdx - 1).coerceAtLeast(0))
-    LaunchedEffect(season.id, target?.id) { listState.scrollToItem((targetIdx - 1).coerceAtLeast(0)) }
-    val defaultFocus = remember(season.id) { FocusRequester() }
+    LaunchedEffect(target?.id) { listState.scrollToItem((targetIdx - 1).coerceAtLeast(0)) }
+    val defaultFocus = remember { FocusRequester() }
     PivotScroll(Insets.Horizontal) {
         LazyRow(
             state = listState,

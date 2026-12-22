@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,6 +77,8 @@ import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.nav.Detail
+import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
@@ -90,9 +94,15 @@ fun SearchScreen(nav: NavHostController) {
     val type by vm.type.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val keyFocus = remember { FocusRequester() }
+    val historyFocus = remember { FocusRequester() }
     val filterFocus = remember { FocusRequester() }
     var pendingFocus by remember { mutableStateOf(vm.lastFocusKey) }
     val television = isTelevision()
+    val recents = if (television) viewModel {
+        RecentSearchesViewModel(container.settings.searchHistory, container.watch)
+    } else null
+    val recentRows = recents?.rows?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val returnToRecent = remember { vm.lastRecentKey }
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     val softwareKeyboard = LocalSoftwareKeyboardController.current
@@ -120,11 +130,12 @@ fun SearchScreen(nav: NavHostController) {
             onVoice = launchVoice,
             firstKeyFocus = keyFocus,
             modifier = modifier,
+            historyFocus = historyFocus.takeUnless { recentRows.isNullOrEmpty() },
         )
     }
 
     LaunchedEffect(television) {
-        if (pendingFocus == null) {
+        if (pendingFocus == null && returnToRecent == null) {
             when {
                 television -> keyFocus.requestFocusWhenReady()
                 inputModeManager.inputMode == InputMode.Keyboard -> filterFocus.requestFocusWhenReady()
@@ -171,6 +182,29 @@ fun SearchScreen(nav: NavHostController) {
                 }
                 Spacer(Modifier.height(18.dp))
                 keyboard(Modifier)
+                if (recentRows != null) {
+                    RecentSearches(
+                        rows = recentRows,
+                        firstFocus = historyFocus,
+                        keyboardFocus = keyFocus,
+                        restoreKey = returnToRecent,
+                        thumb = { container.thumbUrl(it.sourceSite, it.imageHash) },
+                        onOpen = { row ->
+                            val item = row.entry
+                            vm.recentOpened(item)
+                            if (row.resume != null) {
+                                recents.resume(item)
+                                nav.navigate(Player(item.contentId, row.resume.episodeId))
+                            } else {
+                                nav.navigate(Detail(id = item.contentId, searchQuery = item.query, searchType = item.type))
+                            }
+                        },
+                        onRepeat = { pendingFocus = null; vm.repeatSearch(it) },
+                        onRemove = recents::remove,
+                        onClear = recents::clear,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             Spacer(Modifier.width(32.dp))
         }
@@ -257,14 +291,28 @@ fun SearchScreen(nav: NavHostController) {
                     }
                     SearchUiState.Empty -> EmptyState("Ничего не найдено", "Попробуйте другое название или тип")
                     is SearchUiState.Error -> EmptyState(r.message)
-                    is SearchUiState.Results -> ContentGrid(
-                        items = r.items,
-                        columns = columns,
-                        onItemClick = { nav.openDetail(it, container) },
-                        onItemFocus = { vm.lastFocusKey = it.cardKey(); pendingFocus = null },
-                        focusKey = pendingFocus,
-                        contentPadding = PaddingValues(end = endPadding, top = 12.dp, bottom = 40.dp),
-                    )
+                    is SearchUiState.Results -> key(r.query, r.type) {
+                        val grid = rememberLazyGridState()
+                        val target = pendingFocus ?: r.focusKey
+                        LaunchedEffect(target) {
+                            if (target != null && grid.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                                val index = r.items.distinctBy { it.cardKey() }.indexOfFirst { it.cardKey() == target }
+                                if (index >= 0) grid.scrollToItem(index)
+                            }
+                        }
+                        ContentGrid(
+                            items = r.items,
+                            state = grid,
+                            columns = columns,
+                            onItemClick = {
+                                if (television) nav.openDetail(it, container, r.query, r.type)
+                                else nav.openDetail(it, container)
+                            },
+                            onItemFocus = { vm.resultFocused(it.cardKey()); pendingFocus = null },
+                            focusKey = target,
+                            contentPadding = PaddingValues(end = endPadding, top = 12.dp, bottom = 40.dp),
+                        )
+                    }
                 }
             }
         }

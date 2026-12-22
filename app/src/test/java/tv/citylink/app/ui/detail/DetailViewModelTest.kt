@@ -3,6 +3,7 @@ package tv.citylink.app.ui.detail
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,7 @@ private fun series(vararg seasons: List<EpisodeDto>, wp: WatchProgressDto? = nul
     seasons = seasons.mapIndexed { i, eps -> SeasonDto(id = 101 + i, seasonNum = i + 1, episodes = eps) },
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
     @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
     @get:Rule val tmp = TemporaryFolder()
@@ -44,16 +46,39 @@ class DetailViewModelTest {
     private val api = FakeApi()
     private val pending = ConcurrentHashMap<String, ContentDto>()
     private lateinit var watch: WatchRepository
+    private lateinit var settings: SettingsStore
 
     private fun vm(route: Detail = Detail(id = 7)): DetailViewModel {
         val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(main.dispatcher + SupervisorJob())) {
             tmp.newFile("s.preferences_pb").also { it.delete() }
         }
         watch = WatchRepository(api)
+        settings = SettingsStore(store, CoroutineScope(main.dispatcher + SupervisorJob()))
         return DetailViewModel(
             route, ContentRepository(api), LibraryRepository(api), watch, SkipRepository(api),
-            SettingsStore(store, CoroutineScope(main.dispatcher + SupervisorJob())), pending,
+            settings, pending,
         )
+    }
+
+    @Test fun remembersSearchOnlyAfterSuccessfulResolveEvenWithoutPlayback() = runTest(main.dispatcher) {
+        val vm = vm(Detail(sourceSite = "serial", sourceId = 1001, searchQuery = "мар", searchType = "series"))
+        advanceUntilIdle()
+        assertTrue(settings.searchHistory.entries.first().isEmpty())
+        api.onResolve = { it.copy(id = 7, title = "Маршрут") }
+        vm.retry()
+        advanceUntilIdle()
+        val remembered = settings.searchHistory.entries.first().single()
+        assertEquals("Маршрут", remembered.title)
+        assertEquals("мар", remembered.query)
+        assertEquals("series", remembered.type)
+        assertEquals(7, remembered.contentId)
+    }
+
+    @Test fun catalogResolveDoesNotCreateSearches() = runTest(main.dispatcher) {
+        api.onResolve = { it.copy(id = 7, title = "Маршрут") }
+        vm(Detail(sourceSite = "serial", sourceId = 1001))
+        advanceUntilIdle()
+        assertTrue(settings.searchHistory.entries.first().isEmpty())
     }
 
     @Test fun resolvesBySourceWhenIdZero() = runTest(main.dispatcher) {

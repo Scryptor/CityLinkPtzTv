@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
+import tv.citylink.app.data.ProgressLookup
 import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.data.api.dto.AppVersionDto
 import tv.citylink.app.data.api.dto.ContentDto
@@ -22,6 +23,7 @@ import tv.citylink.app.data.api.dto.SkipSaveRequest
 import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.StreamResponse
+import tv.citylink.app.data.api.dto.WatchProgressDto
 import tv.citylink.app.domain.ProgressLogic
 import tv.citylink.app.local.ContentQueries.COLS
 import tv.citylink.app.local.ContentQueries.NCOLS
@@ -41,9 +43,13 @@ class LocalApi(
     private val sync: SyncEngine,
     private val karelia: KareliaClient,
     private val clock: Clock,
-) : CityLinkApi {
+) : CityLinkApi, ProgressLookup {
 
     // ---- watch (handlers_watch.go) ----
+
+    override suspend fun progressFor(contentIds: List<Int>): Map<Int, WatchProgressDto> = guard {
+        db.read { latestProgress(contentIds) }
+    }
 
     override suspend fun continueWatching(): ItemsResponse = guard {
         db.read {

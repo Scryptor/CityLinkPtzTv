@@ -13,8 +13,14 @@ import tv.citylink.app.data.api.dto.ProgressRequest
 import tv.citylink.app.data.api.dto.SkipSaveRequest
 import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.StreamResponse
+import tv.citylink.app.data.api.dto.WatchProgressDto
 
 data class ProgressEvent(val contentId: Int, val episodeId: Int, val positionSec: Int, val durationSec: Int)
+
+/** В локальной БД можно выбрать прогресс сразу для нужных тайтлов, вне лимита главной. */
+interface ProgressLookup {
+    suspend fun progressFor(contentIds: List<Int>): Map<Int, WatchProgressDto>
+}
 
 class WatchRepository(private val api: CityLinkApi) {
     private val _events = MutableSharedFlow<ProgressEvent>(extraBufferCapacity = 16)
@@ -23,6 +29,17 @@ class WatchRepository(private val api: CityLinkApi) {
     val events: SharedFlow<ProgressEvent> = _events
 
     suspend fun continueWatching(): Result<List<ContentDto>> = runCatchingApi { api.continueWatching().items }
+
+    suspend fun progressFor(contentIds: List<Int>): Map<Int, WatchProgressDto> {
+        if (contentIds.isEmpty()) return emptyMap()
+        return runCatchingApi {
+            if (api is ProgressLookup) api.progressFor(contentIds)
+            else api.continueWatching().items.filter { it.id in contentIds }.mapNotNull { item ->
+                item.watchProgress?.let { item.id to it }
+            }.toMap()
+        }.getOrNull().orEmpty()
+    }
+
     suspend fun history(limit: Int = 100): Result<List<ContentDto>> = runCatchingApi { api.history(limit).items }
     suspend fun dismiss(contentId: Int): Result<Unit> = runCatchingApi { api.dismissContinue(contentId); Unit }
     suspend fun stream(episodeId: Int): Result<StreamResponse> = runCatchingApi { api.stream(episodeId) }

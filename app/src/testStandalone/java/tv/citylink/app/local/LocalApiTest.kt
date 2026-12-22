@@ -112,6 +112,20 @@ class LocalApiTest {
         assertEquals(listOf(c.id), api.history(100).items.map { it.id })
     }
 
+    @Test fun `progress for recent searches follows selected season and reset without full detail sync`() = runBlocking {
+        serveSeries()
+        val c = resolved()
+        val watchRepo = tv.citylink.app.data.WatchRepository(api)
+        watch(c, 3, 5)
+        val progress = watchRepo.progressFor(listOf(c.id)).getValue(c.id)
+        assertEquals(2, progress.seasonNum)
+        assertEquals(1, progress.episodeNum)
+        assertEquals(episodes(c)[3].id, progress.episodeId)
+        assertTrue(watchRepo.progressFor(listOf(c.id + 1)).isEmpty())
+        api.dismissContinue(c.id)
+        assertTrue(watchRepo.progressFor(listOf(c.id)).isEmpty())
+    }
+
     @Test fun `finishing an episode queues the next one at position 0`() = runBlocking {
         serveSeries()
         val c = resolved()
