@@ -9,13 +9,16 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import tv.citylink.app.data.NetworkModule
+import tv.citylink.app.data.ReviewRepository
 import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.local.Clock
 import tv.citylink.app.local.KareliaClient
+import tv.citylink.app.local.KareliaReviewSource
 import tv.citylink.app.local.LocalApi
 import tv.citylink.app.local.LocalDb
 import tv.citylink.app.local.SyncEngine
 import tv.citylink.app.local.SyncScheduler
+import java.util.concurrent.TimeUnit
 
 /** Флейвор standalone: локальная SQLite + karelia.pro напрямую, сервер не используется вовсе. */
 fun createBackend(context: Context, scope: CoroutineScope): Backend = StandaloneBackend(context, scope)
@@ -32,9 +35,13 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
         context.getDatabasePath(DB_NAME).also { it.parentFile?.mkdirs() }.path,
     )
 
-    // Две независимые очереди rate-limit: фон не тормозит открытие тайтла/каталог/поиск.
+    // У фоновой синхронизации, открытия карточек и отзывов отдельные очереди запросов.
     private val background = KareliaClient(okHttp)
     private val interactive = KareliaClient(okHttp)
+
+    override val reviews = ReviewRepository(KareliaReviewSource(
+        KareliaClient(okHttp.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()),
+    ))
     private val sync = SyncEngine(db, background, interactive, clock, scope)
 
     /** Без сервера: обновление — `make apk-local-install` (adb). */

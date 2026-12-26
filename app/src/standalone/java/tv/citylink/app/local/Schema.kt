@@ -109,6 +109,11 @@ internal object Schema {
 
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ),
+        // NULL — старая карточка или источник ещё не передал счётчик.
+        listOf(
+            "ALTER TABLE content ADD COLUMN comments_count INTEGER",
+            "ALTER TABLE content ADD COLUMN likes_count INTEGER",
+        ),
     )
 
     val version: Int get() = migrations.size

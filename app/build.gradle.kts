@@ -121,6 +121,7 @@ dependencies {
     implementation(libs.profileinstaller)
 
     "standaloneImplementation"(libs.libvlc)
+    "standaloneImplementation"(libs.jsoup)
     "standaloneImplementation"(libs.sqlite)
     "standaloneImplementation"(libs.sqlite.bundled)
     "standaloneImplementation"(libs.lifecycle.process)

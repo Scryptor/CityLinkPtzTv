@@ -46,6 +46,8 @@ data class SourceVideo(
     val has720: Boolean = false,
     val has1080: Boolean = false,
     val filesCount: Int = 0,
+    val commentsCount: Int? = null,
+    val localVotesCount: Int? = null,
     val genresCache: List<SourceGenre> = emptyList(),
     val countriesCache: List<SourceCountry> = emptyList(),
 )

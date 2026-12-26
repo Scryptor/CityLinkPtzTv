@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
@@ -136,6 +138,14 @@ private fun DetailContent(
 ) {
     val container = LocalAppContainer.current
     val tablet = !isTelevision()
+    val reviewFeed = remember(c.id, c.commentsCount, c.likesCount) {
+        container.backend.reviews?.takeIf { c.sourceId > 0 }?.feed(c)
+    }
+    val reviews = reviewFeed?.state?.collectAsStateWithLifecycle()?.value
+    var showReviews by remember(c.id) { mutableStateOf(false) }
+    val reviewsFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(reviewFeed) { reviewFeed?.preload() }
     var statusMenu by remember { mutableStateOf(false) }
     var skipEditor by remember { mutableStateOf<SeasonDto?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -164,6 +174,10 @@ private fun DetailContent(
                 Hero(
                     state, c, playFocus,
                     onPlay = { state.playTarget?.let(onPlay) },
+                    onReviews = if (reviews != null) ({ showReviews = true }) else null,
+                    reviewCount = reviews?.count,
+                    likes = reviews?.likes,
+                    reviewsFocus = reviewsFocus,
                     onStatus = { statusMenu = true },
                     onRating = vm::setRating,
                     onMono = vm::toggleMono,
@@ -203,6 +217,16 @@ private fun DetailContent(
         }
     }
 
+    if (showReviews && reviewFeed != null && reviews != null) {
+        ReviewsDialog(
+            c, container.imageUrl(c.sourceSite, c.imageHash), reviews,
+            onMore = { scope.launch { reviewFeed.loadMore() } },
+            onDismiss = {
+                showReviews = false
+                scope.launch { reviewsFocus.requestFocusWhenReady() }
+            },
+        )
+    }
     if (statusMenu) StatusMenu(c.libraryStatus, onPick = { vm.setStatus(it); statusMenu = false }, onDismiss = { statusMenu = false })
     skipEditor?.let { s ->
         SkipEditorDialog(s, onSave = { a, b, o -> vm.saveSkip(s.id, a, b, o); skipEditor = null }, onDismiss = { skipEditor = null })
@@ -222,6 +246,10 @@ private fun Hero(
     c: ContentDto,
     playFocus: FocusRequester,
     onPlay: () -> Unit,
+    onReviews: (() -> Unit)?,
+    reviewCount: Int?,
+    likes: Int?,
+    reviewsFocus: FocusRequester,
     onStatus: () -> Unit,
     onRating: (Int) -> Unit,
     onMono: () -> Unit,
@@ -252,7 +280,9 @@ private fun Hero(
                     when { c.has1080 -> add("1080p"); c.has720 -> add("720p") }
                     if (c.countries.isNotEmpty()) add(c.countries.joinToString(", ") { it.title })
                 }.joinToString(" · ")
-                Text(meta, style = MaterialTheme.typography.titleMedium, color = Palette.TextDim)
+                Text(meta, style = MaterialTheme.typography.titleMedium, color = Palette.TextDim,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (likes != null) Likes(likes)
             }
             if (c.genres.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -294,6 +324,7 @@ private fun Hero(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ActionButton("▶  ${state.playLabel}", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(playFocus))
+                if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
                 ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())
                 ActionButton(if (state.mono) "🔊 Моно: вкл" else "🔊 Моно", onClick = onMono, active = state.mono)
                 if (c.watchProgress != null) ActionButton("✕ Сбросить", onClick = onReset)

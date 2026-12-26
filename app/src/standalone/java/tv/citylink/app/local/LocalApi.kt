@@ -185,8 +185,8 @@ class LocalApi(
             val now = clock.now()
             val id = one(
                 """INSERT INTO content (source_site, source_id, title, original_title, description, content_type,
-                       year, rating_kp, rating_imdb, image_hash, has_720, has_1080, files_count, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       year, rating_kp, rating_imdb, image_hash, has_720, has_1080, files_count, created_at, updated_at, comments_count, likes_count)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT (source_site, source_id) DO UPDATE SET
                        title = CASE WHEN excluded.title != '' THEN excluded.title ELSE content.title END,
                        original_title = CASE WHEN excluded.original_title != '' THEN excluded.original_title ELSE content.original_title END,
@@ -198,11 +198,13 @@ class LocalApi(
                        has_720 = excluded.has_720 OR content.has_720,
                        has_1080 = excluded.has_1080 OR content.has_1080,
                        files_count = CASE WHEN excluded.files_count > 0 THEN excluded.files_count ELSE content.files_count END,
+                       comments_count = COALESCE(excluded.comments_count, content.comments_count),
+                       likes_count = COALESCE(excluded.likes_count, content.likes_count),
                        updated_at = excluded.updated_at
                    RETURNING id""",
                 site.key, item.sourceId, item.title, item.originalTitle, item.description, site.contentType,
                 item.year, item.ratingKp, item.ratingImdb, item.imageHash, item.has720, item.has1080, item.filesCount,
-                now, now,
+                now, now, item.commentsCount, item.likesCount,
             ) { it.int(0) } ?: throw httpError(500, "upsert failed")
             linkGenres(id, item.genres.map { it.title })
             id
@@ -406,6 +408,8 @@ class LocalApi(
         has720 = has720,
         has1080 = has1080,
         filesCount = filesCount,
+        commentsCount = commentsCount,
+        likesCount = localVotesCount,
         genres = genresCache.map { GenreDto(it.id, it.title) },
     )
 

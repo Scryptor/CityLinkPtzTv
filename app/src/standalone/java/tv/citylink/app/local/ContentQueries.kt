@@ -38,8 +38,12 @@ internal object ContentQueries {
 
     /** Полная карточка Detail: жанры, страны, сезоны с сериями/прогрессом/заставками, библиотека. */
     fun Tx.detail(id: Int): ContentDto? {
-        val base = one("SELECT $COLS, c.rating_kp_id FROM content c WHERE c.id = ?", id) {
-            content(it).copy(ratingKpId = it.str(NCOLS))
+        val base = one("SELECT $COLS, c.rating_kp_id, c.comments_count, c.likes_count FROM content c WHERE c.id = ?", id) {
+            content(it).copy(
+                ratingKpId = it.str(NCOLS),
+                commentsCount = it.intOrNull(NCOLS + 1),
+                likesCount = it.intOrNull(NCOLS + 2),
+            )
         } ?: return null
         val genres = query(
             """SELECT g.id, g.title FROM genres g JOIN content_genres cg ON cg.genre_id = g.id

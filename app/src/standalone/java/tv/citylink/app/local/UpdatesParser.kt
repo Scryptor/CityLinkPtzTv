@@ -10,6 +10,8 @@ data class UpdateItem(
     val ratingKp: Double = 0.0,
     val ratingKpId: String = "",
     val imageHash: String = "",
+    val commentsCount: Int? = null,
+    val likesCount: Int? = null,
 )
 
 /**
@@ -26,6 +28,8 @@ object UpdatesParser {
     private val genresRe = Regex("""class="genres">\s*([\s\S]*?)\s*</li>""")
     private val kpLinkRe = Regex("""kinopoisk\.ru/film/(\d+)"""")
     private val kpRatingRe = Regex("""class="index"[^>]*>\s*(?:<svg[\s\S]*?</svg>)?\s*([\d.]+)""")
+    private val commentsRe = Regex("""data-comments="true"[^>]*>\s*<svg[^>]*>[\s\S]*?</svg>\s*(\d+)""")
+    private val likesRe = Regex("""class="like like-\d+"[^>]*>\s*<svg[^>]*>[\s\S]*?</svg>\s*<span>(\d+)</span>""")
     private val imageHashRe = Regex("""/uploads/images/(?:thumbs/)?([a-f0-9]+\.jpg)""")
     private val htmlTagRe = Regex("<[^>]+>")
     private val divRe = Regex("""<div\b|</div>""")
@@ -77,6 +81,8 @@ object UpdatesParser {
             genres = genres,
             ratingKp = kpRatingRe.find(block)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
             ratingKpId = kpLinkRe.find(block)?.groupValues?.get(1).orEmpty(),
+            commentsCount = commentsRe.find(block)?.groupValues?.get(1)?.toIntOrNull(),
+            likesCount = likesRe.find(block)?.groupValues?.get(1)?.toIntOrNull(),
             imageHash = imageHashRe.find(block)?.groupValues?.get(1).orEmpty(),
         )
     }

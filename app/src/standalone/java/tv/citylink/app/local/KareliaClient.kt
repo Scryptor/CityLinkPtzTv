@@ -61,6 +61,9 @@ class KareliaClient(
     suspend fun filelist(site: Site, videoId: Int): FilelistResponse =
         fetch(url(site, "ajax/filelist/$videoId") { addQueryParameter("reason", "play") }) { KareliaJson.decodeFromString(it) }
 
+    internal suspend fun comments(site: Site, videoId: Int, before: Long): String =
+        get(url(site, "ajax/comments/$videoId/$before") { addQueryParameter("html", null) })
+
     suspend fun video(site: Site, videoId: Int): SourceVideo =
         fetch(url(site, "ajax/video/$videoId")) { KareliaJson.decodeFromString<VideoResponse>(it).video }
 

@@ -32,6 +32,8 @@ data class ContentDto(
     val libraryStatus: String = "",
     val libraryRating: Int? = null,
     val newEpisodesCount: Int = 0,
+    val commentsCount: Int? = null,
+    val likesCount: Int? = null,
 ) {
     val isFilm: Boolean get() = contentType == "film"
 }

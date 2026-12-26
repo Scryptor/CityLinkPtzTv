@@ -104,18 +104,21 @@ class SyncEngine(
         if (updatedAt != null && now - updatedAt < FRESH_UPDATE_MS) return null
         val id = one(
             """INSERT INTO content (source_site, source_id, title, original_title, description, content_type,
-                   rating_kp, rating_kp_id, image_hash, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   rating_kp, rating_kp_id, image_hash, created_at, updated_at, comments_count, likes_count)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (source_site, source_id) DO UPDATE SET
                    title = excluded.title, original_title = excluded.original_title,
                    description = CASE WHEN excluded.description != '' THEN excluded.description ELSE content.description END,
                    rating_kp = CASE WHEN excluded.rating_kp > 0 THEN excluded.rating_kp ELSE content.rating_kp END,
                    rating_kp_id = CASE WHEN excluded.rating_kp_id != '' THEN excluded.rating_kp_id ELSE content.rating_kp_id END,
                    image_hash = CASE WHEN excluded.image_hash != '' THEN excluded.image_hash ELSE content.image_hash END,
+                   comments_count = COALESCE(excluded.comments_count, content.comments_count),
+                   likes_count = COALESCE(excluded.likes_count, content.likes_count),
                    updated_at = excluded.updated_at
                RETURNING id""",
             site.key, item.id, item.title, item.originalTitle, item.description, site.contentType,
             item.ratingKp, item.ratingKpId, item.imageHash, now, now,
+            item.commentsCount, item.likesCount,
         ) { it.int(0) } ?: return null
         linkGenres(id, item.genres)
         return id
@@ -218,10 +221,12 @@ class SyncEngine(
                        image_hash = CASE WHEN ?9 != '' THEN ?9 ELSE image_hash END,
                        has_720 = ?10 OR has_720,
                        has_1080 = ?11 OR has_1080,
-                       files_count = CASE WHEN ?12 > 0 THEN ?12 ELSE files_count END
+                       files_count = CASE WHEN ?12 > 0 THEN ?12 ELSE files_count END,
+                       comments_count = COALESCE(?13, comments_count),
+                       likes_count = COALESCE(?14, likes_count)
                    WHERE id = ?1""",
                 contentId, v.title, v.originalTitle, v.description, v.year, v.kinopoiskIndex, v.kinopoiskId,
-                v.imdbIndex, extractImageHash(v.imagePath), v.has720, v.has1080, v.filesCount,
+                v.imdbIndex, extractImageHash(v.imagePath), v.has720, v.has1080, v.filesCount, v.commentsCount, v.localVotesCount,
             )
             linkGenres(contentId, v.genresCache.map { it.title })
             for (c in v.countriesCache) {
