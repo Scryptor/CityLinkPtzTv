@@ -53,6 +53,7 @@ import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.update.ReleaseControls
 import tv.citylink.app.update.UpdateControls
 
 @Composable
@@ -164,8 +165,23 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     ActionButton("Синхронизировать", onClick = vm::syncNow)
                 }
             }
+            if (container.githubUpdates != null) {
+                item {
+                    Choice(
+                        "Проверка обновлений", "Искать новую версию на GitHub при запуске",
+                        listOf(true to "Вкл", false to "Выкл"), s.autoCheckUpdates,
+                    ) { v -> vm.update { it.copy(autoCheckUpdates = v) } }
+                }
+                item {
+                    Choice(
+                        "Автозагрузка обновлений", "Скачивать в фоне. Установку подтверждаете вы",
+                        listOf(true to "Вкл", false to "Выкл"), s.autoDownloadUpdates,
+                    ) { v -> vm.update { it.copy(autoDownloadUpdates = v) } }
+                }
+            }
             item {
-                SettingRow("Версия", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · $backendLabel") {
+                SettingRow("Версия", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · $backendLabel", responsive = true) {
+                    if (container.githubUpdates != null) ReleaseControls()
                     if (container.updates != null) UpdateControls()
                 }
             }

@@ -80,6 +80,7 @@ import tv.citylink.app.ui.theme.CityLinkTheme
 import tv.citylink.app.ui.theme.Palette
 import tv.citylink.app.ui.tv.TvScreen
 import tv.citylink.app.ui.tv.TvWatchScreen
+import tv.citylink.app.update.ReleaseHost
 import tv.citylink.app.update.UpdateBanner
 import tv.citylink.app.update.rememberUpdateViewModel
 
@@ -192,6 +193,10 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
             }
 
             if (exitDialog) ExitDialog(onDismiss = { exitDialog = false })
+
+            if (container.githubUpdates != null) {
+                ReleaseHost(allowPrompt = !exitDialog && (dest.isRoute(Home) || dest.isRoute(Settings)))
+            }
 
             if (LocalAppContainer.current.updates != null) {
                 val updates = rememberUpdateViewModel()

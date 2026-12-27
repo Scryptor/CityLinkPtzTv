@@ -25,8 +25,8 @@ import tv.citylink.app.ui.theme.Palette
 @Composable
 fun rememberUpdateViewModel(): UpdateViewModel {
     val container = LocalAppContainer.current
-    val context = LocalContext.current
-    val activity = context as ComponentActivity
+    val activity = LocalContext.current as ComponentActivity
+    val context = activity.applicationContext
     return viewModel(viewModelStoreOwner = activity) {
         UpdateViewModel(
             repo = requireNotNull(container.updates) { "self-update disabled" },

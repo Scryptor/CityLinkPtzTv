@@ -26,6 +26,8 @@ import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.tv.TvGuideRepository
 import tv.citylink.app.tv.TvPlaylistRepository
 import tv.citylink.app.tv.TvStreamStatusRepository
+import tv.citylink.app.update.GitHubUpdates
+import tv.citylink.app.update.isOwnUpdate
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,8 +47,14 @@ class AppContainer(context: Context) {
     val catalog = CatalogRepository(api)
     val library = LibraryRepository(api)
     val skip = SkipRepository(api)
-    /** null — у сборки нет самообновления. */
+    /** Обновления серверного клиента и официального приложения Local независимы. */
     val updates: UpdateRepository? = backend.updateBaseUrl?.let { UpdateRepository(api, okHttp, it) }
+    internal val githubUpdates = if (!BuildConfig.DEBUG && BuildConfig.FLAVOR == "standalone" &&
+        BuildConfig.APPLICATION_ID == "tv.citylink.app.local"
+    ) {
+        GitHubUpdates(okHttp, context.cacheDir.resolve("github-updates"), BuildConfig.VERSION_NAME,
+            context.applicationContext::isOwnUpdate)
+    } else null
     val settings = SettingsStore(context.applicationContext.settingsDataStore, appScope)
     internal val tv = if (BuildConfig.FLAVOR == "standalone") {
         TvPlaylistRepository(okHttp, context.filesDir.resolve("tv.m3u"))

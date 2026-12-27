@@ -51,6 +51,16 @@ class SettingsViewModelTest {
         assertEquals(50, vm.settings.value.uiScale)
     }
 
+    @Test fun updateOptionsDefaultToEnabledAndPersistIndependently() = runTest(main.dispatcher) {
+        val prefs = store(tmp.newFolder().resolve("updates.preferences_pb"))
+        assertTrue(prefs.current().autoCheckUpdates && prefs.current().autoDownloadUpdates)
+        prefs.update { it.copy(autoCheckUpdates = false) }
+        assertTrue(!prefs.current().autoCheckUpdates && prefs.current().autoDownloadUpdates)
+        prefs.update { it.copy(autoCheckUpdates = true, autoDownloadUpdates = false) }
+        prefs.update { it.copy(seekStepSec = 30) }
+        assertTrue(prefs.current().autoCheckUpdates && !prefs.current().autoDownloadUpdates)
+    }
+
     @Test fun syncConflictMessage() = runTest(main.dispatcher) {
         api.onSync = { throw HttpException(Response.error<Any>(429, "".toResponseBody())) }
         val vm = SettingsViewModel(store(tmp.newFolder().resolve("s.preferences_pb")), ContentRepository(api), clearImages = {})

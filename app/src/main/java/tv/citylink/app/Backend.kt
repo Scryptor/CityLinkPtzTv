@@ -18,7 +18,7 @@ interface Backend {
 
     /**
      * База самообновления (относительный `url` из version-JSON резолвится от неё).
-     * null — самообновления нет: проверка, баннер и кнопка не показываются (ставят через adb).
+     * null — серверный механизм выключен. Для CityLinkTV Local используется GitHub Releases.
      */
     val updateBaseUrl: String?
 

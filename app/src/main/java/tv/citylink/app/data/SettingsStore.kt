@@ -26,6 +26,8 @@ data class AppSettings(
     val uiScale: Int = 100,
     val detailScale: Int = 100,
     val lastUpdateCheck: Long = 0L,
+    val autoCheckUpdates: Boolean = true,
+    val autoDownloadUpdates: Boolean = true,
 ) {
     companion object {
         const val UI_SCALE_MIN = 50
@@ -47,6 +49,8 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
         val uiScale = intPreferencesKey("uiScale")
         val detailScale = intPreferencesKey("detailScale")
         val lastUpdateCheck = longPreferencesKey("lastUpdateCheck")
+        val autoCheckUpdates = booleanPreferencesKey("autoCheckUpdates")
+        val autoDownloadUpdates = booleanPreferencesKey("autoDownloadUpdates")
         val lastTvChannel = stringPreferencesKey("lastTvChannel")
         val tvPreview = booleanPreferencesKey("tvPreview")
         fun mono(contentId: Int) = booleanPreferencesKey("mono_$contentId")
@@ -63,6 +67,8 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             uiScale = (this[K.uiScale] ?: d.uiScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
             detailScale = (this[K.detailScale] ?: d.detailScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
             lastUpdateCheck = this[K.lastUpdateCheck] ?: d.lastUpdateCheck,
+            autoCheckUpdates = this[K.autoCheckUpdates] ?: d.autoCheckUpdates,
+            autoDownloadUpdates = this[K.autoDownloadUpdates] ?: d.autoDownloadUpdates,
         )
     }
 
@@ -83,6 +89,8 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             p[K.uiScale] = s.uiScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
             p[K.detailScale] = s.detailScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
             p[K.lastUpdateCheck] = s.lastUpdateCheck
+            p[K.autoCheckUpdates] = s.autoCheckUpdates
+            p[K.autoDownloadUpdates] = s.autoDownloadUpdates
         }
     }
 

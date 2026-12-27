@@ -21,6 +21,10 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
+
         <provider
             android:name=".player.EpisodeVoiceProvider"
             android:authorities="${applicationId}.voice"

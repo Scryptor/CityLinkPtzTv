@@ -399,7 +399,7 @@ class LocalApi(
 
     // ---- self-update ----
 
-    /** Автономная сборка обновляется через adb — версии «на сервере» нет. */
+    /** GitHub Releases не использует API серверного клиента. */
     override suspend fun appVersion(): AppVersionDto = throw httpError(404, "No self-update")
 
     // ----

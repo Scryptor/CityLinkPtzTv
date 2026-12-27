@@ -28,7 +28,7 @@ class UpdateViewModel(
     private val lastCheck: suspend () -> Long,
     private val setLastCheck: suspend (Long) -> Unit,
     private val cacheDir: File,
-    private val install: (File) -> Unit,
+    private val install: suspend (File) -> Unit,
 ) : ViewModel() {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -64,8 +64,8 @@ class UpdateViewModel(
             val dest = File(cacheDir, "update.apk")
             when (val r = repo.download(v, dest) { p -> _state.value = UpdateState.Downloading(p) }) {
                 is Result.Ok -> {
-                    _state.value = UpdateState.Available(v)
                     install(r.value)
+                    _state.value = UpdateState.Available(v)
                 }
                 is Result.Err -> _state.value = UpdateState.Error(r.message)
             }

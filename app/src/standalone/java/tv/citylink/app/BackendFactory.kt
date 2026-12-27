@@ -44,7 +44,7 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     ))
     private val sync = SyncEngine(db, background, interactive, clock, scope)
 
-    /** Без сервера: обновление — `make apk-local-install` (adb). */
+    /** Автономная сборка проверяет GitHub Releases напрямую. */
     override val updateBaseUrl: String? = null
     override val api: CityLinkApi = LocalApi(db, sync, interactive, clock)
     override val description: String = "автономно · karelia.pro"
