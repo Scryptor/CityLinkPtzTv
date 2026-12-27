@@ -1,13 +1,19 @@
 package tv.citylink.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.io.IOException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import okhttp3.OkHttpClient
+import java.io.IOException
+import tv.citylink.app.camera.CameraRepository
+import tv.citylink.app.camera.CitylinkCameraSource
 import tv.citylink.app.data.api.dto.ContentDto
 import java.util.concurrent.ConcurrentHashMap
 import tv.citylink.app.data.CatalogRepository
@@ -52,12 +58,38 @@ class AppContainer(context: Context) {
         TvGuideRepository(okHttp, context.filesDir)
     }
 
+    internal val cameras = tv?.let { CameraRepository { CitylinkCameraSource(okHttp) } }
+
     init {
-        if (BuildConfig.FLAVOR == "standalone") appScope.launch {
-            try {
-                settings.cameras.getOrCreateId()
-            } catch (_: IOException) {
-                // Раздел повторит инициализацию с обработкой ошибки при первом открытии.
+        cameras?.let { repo ->
+            appScope.launch {
+                try {
+                    repo.installationChanged(settings.cameras.getOrCreateId())
+                    settings.cameras.options.mapNotNull { it.installationId }
+                        .distinctUntilChanged().collect(repo::installationChanged)
+                } catch (_: IOException) {
+                    // При открытии раздела повторяем инициализацию.
+                }
+            }
+            // Срок жизни наблюдателя и репозитория совпадает со сроком жизни приложения.
+            context.applicationContext.getSystemService(ConnectivityManager::class.java)?.let { manager ->
+                val initial = manager.activeNetwork
+                if (initial == null) repo.networkChanged(false)
+                manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                    private var active = initial
+
+                    override fun onAvailable(network: Network) {
+                        if (network == active) return
+                        active = network
+                        repo.networkChanged(true)
+                    }
+
+                    override fun onLost(network: Network) {
+                        if (network != active) return
+                        active = null
+                        repo.networkChanged(false)
+                    }
+                })
             }
         }
     }

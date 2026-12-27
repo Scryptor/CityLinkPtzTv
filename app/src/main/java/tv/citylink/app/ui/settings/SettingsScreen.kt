@@ -148,7 +148,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     )
                 }
             }
-            if (container.tv != null) item {
+            if (container.cameras != null) item {
                 SettingRow("Камеры", "Звук при открытии и идентификатор установки") {
                     ActionButton("Настроить", { cameraSettings = true }, Modifier.focusRequester(cameraEntry))
                 }

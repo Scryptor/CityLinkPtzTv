@@ -13,6 +13,7 @@
 -keep,allowobfuscation,allowshrinking class retrofit2.Response
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
 -keep interface tv.citylink.app.data.api.CityLinkApi { *; }
+-keep interface tv.citylink.app.camera.YardApi { *; }
 
 # JLayer loads its synthesis table (sfd.ser) relative to JavaLayerUtils.
 -keep class javazoom.jl.decoder.JavaLayerUtils { *; }
