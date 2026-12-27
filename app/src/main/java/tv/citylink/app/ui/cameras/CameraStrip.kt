@@ -69,7 +69,7 @@ internal fun CameraStrip(
                         CameraCard(
                             tile, focused = !soundFocused && tile.id == state.stripId,
                             onOpen = { onSelect(tile.id) }, onStar = { onStar(tile.id) },
-                            modifier = Modifier.width(width), compact = true,
+                            modifier = Modifier.width(width), compact = true, inStrip = true,
                             offline = tile.id in state.grid.offline,
                         )
                     }

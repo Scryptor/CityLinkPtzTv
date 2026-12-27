@@ -64,7 +64,10 @@ internal class CameraWatchViewModel(
         if (!active) return
         active = false
         disconnect()
-        _state.value = current.copy(phase = CameraPhase.Connecting, frame = false, audio = CameraAudio.Checking)
+        _state.value = current.copy(
+            phase = if (current.failed) current.phase else CameraPhase.Connecting,
+            frame = false, audio = CameraAudio.Checking,
+        )
     }
 
     override fun onCleared() {
@@ -103,8 +106,11 @@ internal class CameraWatchViewModel(
             if (snapshot.visible.any { it.id == id }) id else playing.id
         }
         val sound = saved.get<Boolean>("sound") ?: snapshot.sound
-        _state.value = current.copy(grid = snapshot, stripId = strip, sound = sound)
-        if (active && (resume || changed)) {
+        _state.value = current.copy(
+            grid = snapshot, stripId = strip, sound = sound,
+            phase = if (changed) CameraPhase.Connecting else current.phase,
+        )
+        if (active && (changed || (resume && !current.failed))) {
             saved["sound"] = sound
             select(playing.id)
         }

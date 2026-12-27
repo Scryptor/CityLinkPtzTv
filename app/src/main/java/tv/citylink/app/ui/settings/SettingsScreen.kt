@@ -1,16 +1,11 @@
 package tv.citylink.app.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.window.Dialog
-import tv.citylink.app.data.CameraOptions
-import tv.citylink.app.ui.components.requestFocusWhenReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +32,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -44,15 +42,18 @@ import coil3.SingletonImageLoader
 import kotlinx.coroutines.delay
 import tv.citylink.app.BuildConfig
 import tv.citylink.app.data.AppSettings
+import tv.citylink.app.data.CameraOptions
 import tv.citylink.app.data.SkipMode
 import tv.citylink.app.ui.LocalAppContainer
-import tv.citylink.app.update.UpdateControls
+import tv.citylink.app.ui.cameras.CameraPill
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.Stepper
 import tv.citylink.app.ui.components.isTelevision
+import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.update.UpdateControls
 
 @Composable
 fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
@@ -187,9 +188,14 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
     val change by vm.cameraIdChange.collectAsStateWithLifecycle()
     val first = remember { FocusRequester() }
     val regenerate = remember { FocusRequester() }
+    var saving by remember { mutableStateOf(false) }
     val suffix = options.installationId?.replace(":", "")?.takeLast(8)?.chunked(4)?.joinToString(" · ")
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+    LaunchedEffect(change) {
+        if (saving && change == CameraIdChange.Idle) regenerate.requestFocusWhenReady()
+        saving = change == CameraIdChange.Saving
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -198,22 +204,24 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ActionButton("← Настройки", onBack)
+                CameraPill("← Настройки", null, onBack)
                 Text("Камеры", style = MaterialTheme.typography.headlineMedium, color = Palette.Text)
             }
         }
         item {
-            Choice(
-                "Звук при открытии", "Включать звук, если камера передаёт аудио",
-                listOf(true to "Вкл", false to "Выкл"), options.sound, Modifier.focusRequester(first),
-                vm::setCameraSound,
-            )
+            SettingRow("Звук при открытии", "Включать звук, если камера передаёт аудио", responsive = true) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CameraPill("Вкл", null, { vm.setCameraSound(true) }, options.sound, modifier = Modifier.focusRequester(first))
+                    CameraPill("Выкл", null, { vm.setCameraSound(false) }, !options.sound)
+                }
+            }
         }
         item {
-            SettingRow("Идентификатор установки", suffix?.let { "Создан на этом устройстве · $it" } ?: "Загрузка…") {
-                ActionButton(
+            SettingRow("Идентификатор установки", suffix?.let { "Создан на этом устройстве · $it" } ?: "Загрузка…", responsive = true) {
+                CameraPill(
                     if (change == CameraIdChange.Saving) "Сохранение…" else "Создать новый",
-                    vm::requestCameraIdChange, Modifier.focusRequester(regenerate),
+                    null, vm::requestCameraIdChange, modifier = Modifier.focusRequester(regenerate),
+                    enabled = change != CameraIdChange.Saving,
                 )
             }
         }
@@ -230,8 +238,8 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
                 Text("Создать новый идентификатор?", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
                 Text("Старый идентификатор будет заменён. Избранные камеры и настройки звука сохранятся.", color = Palette.TextDim)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ActionButton("Отмена", vm::cancelCameraIdChange, Modifier.focusRequester(cancel))
-                    ActionButton("Создать новый", vm::confirmCameraIdChange)
+                    CameraPill("Отмена", null, vm::cancelCameraIdChange, modifier = Modifier.focusRequester(cancel))
+                    CameraPill("Создать новый", null, vm::confirmCameraIdChange)
                 }
             }
         }
@@ -239,7 +247,7 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(label: String, desc: String, control: @Composable () -> Unit) {
+private fun SettingRow(label: String, desc: String, responsive: Boolean = false, control: @Composable () -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
@@ -249,7 +257,7 @@ private fun SettingRow(label: String, desc: String, control: @Composable () -> U
                 Text(desc, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
             }
         }
-        if (!isTelevision() && maxWidth < 820.dp) {
+        if ((!isTelevision() && maxWidth < 820.dp) || (responsive && maxWidth < 620.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 labels(Modifier)
                 control()

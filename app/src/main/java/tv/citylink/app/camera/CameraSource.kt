@@ -8,6 +8,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import retrofit2.HttpException
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
@@ -15,6 +17,7 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 import tv.citylink.app.data.api.ApiJson
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Один экземпляр на гостевую сессию текущего подключения. */
@@ -29,8 +32,13 @@ internal interface CameraSource {
 private interface YardApi {
     @POST("session/init") suspend fun init()
     @GET("cameras/yard/nearby")
-    suspend fun page(@Query("page") index: Int, @Query("page_size") size: Int): List<YardCamera>
-    @GET("camera/{id}/playlist") suspend fun playlist(@Path("id") id: String): CameraPlaylist
+    suspend fun page(@Query("page") index: Int, @Query("page_size") size: Int): Response<List<YardCamera>>
+    @GET("camera/{id}/playlist") suspend fun playlist(@Path("id") id: String): Response<CameraPlaylist>
+}
+
+private fun <T> Response<T>.checkedBody(): T? {
+    if (!isSuccessful) throw HttpException(this)
+    return body()
 }
 
 internal class CitylinkCameraSource(
@@ -52,7 +60,7 @@ internal class CitylinkCameraSource(
         val cameras = linkedMapOf<String, Camera>()
         var page = 1
         do {
-            val rows = api.page(page++, PAGE_SIZE)
+            val rows = api.page(page++, PAGE_SIZE).checkedBody() ?: throw IOException("Нет списка камер")
             val previousSize = cameras.size
             for (row in rows) {
                 val id = row.id.toString()
@@ -62,7 +70,7 @@ internal class CitylinkCameraSource(
         return cameras.values.toList()
     }
 
-    override suspend fun playlist(id: String): String? = providerUrl(api.playlist(id).url)
+    override suspend fun playlist(id: String): String? = providerUrl(api.playlist(id).checkedBody()?.url)
 
     private fun providerUrl(value: String?): String? = value?.toHttpUrlOrNull()?.takeIf {
         it.isHttps && it.username.isEmpty() && it.password.isEmpty() &&

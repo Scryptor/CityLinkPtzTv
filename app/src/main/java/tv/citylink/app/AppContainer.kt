@@ -7,15 +7,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.io.IOException
 import tv.citylink.app.camera.CameraRepository
 import tv.citylink.app.camera.CitylinkCameraSource
-import tv.citylink.app.data.api.dto.ContentDto
-import java.util.concurrent.ConcurrentHashMap
 import tv.citylink.app.data.CatalogRepository
 import tv.citylink.app.data.ContentRepository
 import tv.citylink.app.data.LibraryRepository
@@ -25,9 +22,12 @@ import tv.citylink.app.data.SkipRepository
 import tv.citylink.app.data.UpdateRepository
 import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.api.CityLinkApi
+import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.tv.TvGuideRepository
 import tv.citylink.app.tv.TvPlaylistRepository
 import tv.citylink.app.tv.TvStreamStatusRepository
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 private val Context.settingsDataStore by preferencesDataStore("settings")
 

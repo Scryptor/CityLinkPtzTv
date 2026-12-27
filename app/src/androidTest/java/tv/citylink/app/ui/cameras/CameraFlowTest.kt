@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -31,10 +35,15 @@ import tv.citylink.app.camera.Camera
 import tv.citylink.app.camera.CameraRepository
 import tv.citylink.app.camera.CameraSource
 import tv.citylink.app.data.CameraPreferences
+import tv.citylink.app.data.ContentRepository
+import tv.citylink.app.data.NetworkModule
+import tv.citylink.app.data.SettingsStore
 import tv.citylink.app.player.CameraAudio
 import tv.citylink.app.player.CameraEvent
 import tv.citylink.app.player.CameraPlayback
 import tv.citylink.app.ui.theme.CityLinkTheme
+import tv.citylink.app.ui.settings.CameraSettings
+import tv.citylink.app.ui.settings.SettingsViewModel
 import java.io.File
 
 @OptIn(ExperimentalTestApi::class)
@@ -47,9 +56,9 @@ class CameraFlowTest {
         file = File(ui.activity.cacheDir, "cameras-${System.nanoTime()}.preferences_pb")
     }
 
-    private val prefs by lazy {
-        CameraPreferences(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file })
-    }
+    private val scope = CoroutineScope(Dispatchers.IO + job)
+    private val store by lazy { PreferenceDataStoreFactory.create(scope = scope) { file } }
+    private val prefs by lazy { CameraPreferences(store) }
     private val streams = mutableListOf<String>()
     private val repo = CameraRepository {
         object : CameraSource {
@@ -66,6 +75,41 @@ class CameraFlowTest {
     private fun press(key: Key) {
         ui.onRoot().performKeyInput { pressKey(key) }
         ui.waitForIdle()
+    }
+
+    @Test fun settingsCancelIsDefaultAndRegenerationKeepsSoundAndFavorites() {
+        val settings = SettingsStore(store, scope)
+        val before = runBlocking {
+            prefs.getOrCreateId()
+            prefs.toggleFavorite("2")
+            prefs.options.first()
+        }
+        val content = ContentRepository(NetworkModule.api("https://example.invalid/", OkHttpClient()))
+        ui.setContent {
+            val settingsVm = viewModel { SettingsViewModel(settings, content) {} }
+            CityLinkTheme { CameraSettings(settingsVm) {} }
+        }
+        ui.onNodeWithText("Вкл").assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        ui.onNodeWithText("Отмена").assertIsFocused()
+        ui.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.onNodeWithText("Создать новый").assertIsFocused()
+        val canceled = runBlocking { prefs.options.first() }
+        assertEquals(before.copy(sound = false), canceled)
+        press(Key.DirectionCenter)
+        ui.onNode(isDialog()).performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionCenter)
+        }
+        ui.waitUntil(5_000) {
+            ui.waitForIdle()
+            runBlocking { prefs.options.first().installationId != before.installationId }
+        }
+        val after = runBlocking { prefs.options.first() }
+        assertEquals(canceled.copy(installationId = after.installationId), after)
     }
 
     @Test fun remoteControlSelectsFavoriteOnceAndNavigatesLastPage() {

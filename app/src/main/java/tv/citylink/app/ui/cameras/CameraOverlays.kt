@@ -17,12 +17,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +114,9 @@ internal fun CameraFooter(
     val index = items.indexOfFirst { it.id == state.playingId }
     if (index < 0) return
     BoxWithConstraints(
-        modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Scrim)))
+        modifier.fillMaxWidth().background(
+            Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .64f), 1f to Palette.Scrim),
+        )
             .padding(start = 36.dp, end = 36.dp, top = 54.dp, bottom = 26.dp),
     ) {
         val wide = maxWidth > 680.dp
@@ -122,9 +124,9 @@ internal fun CameraFooter(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            if (wide) CameraHint("↑ ↓", "Переключить")
-            Box(Modifier.onTouchClick(onList)) { CameraHint("ОК", "Список камер") }
-            if (wide) CameraHint("↩", "К сетке")
+            if (wide) CameraHint("↑ ↓", "Переключить", overVideo = true)
+            Box(Modifier.onTouchClick(onList)) { CameraHint("ОК", "Список камер", overVideo = true) }
+            if (wide) CameraHint("↩", "К сетке", overVideo = true)
             Spacer(Modifier.weight(1f))
             OverlayIcon(Icons.Filled.ChevronLeft, "Предыдущая камера", { onStep(-1) })
             Text("${index + 1} из ${items.size}", color = Color.White, fontSize = 16.sp)

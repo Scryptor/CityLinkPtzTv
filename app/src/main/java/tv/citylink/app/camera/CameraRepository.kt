@@ -39,11 +39,11 @@ internal class CameraRepository(private val sourceFactory: () -> CameraSource) {
 
     suspend fun refresh() = coroutineScope {
         val job = coroutineContext.job
-        val source = synchronized(this@CameraRepository) {
-            if (_state.value == CameraListState.Offline) return@coroutineScope
+        val (source, offline) = synchronized(this@CameraRepository) {
+            val wasOffline = _state.value == CameraListState.Offline
             reset(CameraListState.Loading)
             pending.add(job)
-            sourceFactory().also { session = it }
+            sourceFactory().also { session = it } to wasOffline
         }
         try {
             val result = try {
@@ -52,7 +52,7 @@ internal class CameraRepository(private val sourceFactory: () -> CameraSource) {
             } catch (e: HttpException) {
                 if (e.denied) CameraListState.Denied else CameraListState.Failed
             } catch (_: IOException) {
-                CameraListState.Failed
+                if (offline) CameraListState.Offline else CameraListState.Failed
             } catch (_: SerializationException) {
                 CameraListState.Failed
             }

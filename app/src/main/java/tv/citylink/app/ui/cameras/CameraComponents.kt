@@ -15,20 +15,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
@@ -75,6 +81,7 @@ internal fun CameraCard(
     onStar: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    inStrip: Boolean = false,
     hasSound: Boolean = false,
     offline: Boolean = false,
 ) {
@@ -125,9 +132,9 @@ internal fun CameraCard(
             )
             Text(
                 tile.camera.title, fontSize = if (compact) 15.sp else 19.sp, fontWeight = FontWeight.SemiBold,
-                color = if (focused) Color.White else Palette.Text, maxLines = if (compact || focused) 1 else 2,
+                color = if (focused) Color.White else Palette.Text, maxLines = if (inStrip || focused) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).then(if (focused) Modifier.basicMarquee() else Modifier),
+                modifier = Modifier.weight(1f).then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
             )
             if (hasSound) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Есть звук", Modifier.size(17.dp), tint = Palette.TextDim)
         }
@@ -137,30 +144,51 @@ internal fun CameraCard(
 @Composable
 internal fun CameraPill(
     text: String,
-    focused: Boolean,
+    focused: Boolean?,
     onSelect: () -> Unit,
     active: Boolean = false,
     small: Boolean = false,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    Box(
-        Modifier.cameraFocus(focused, 28.dp)
-            .background(if (active) Palette.AccentDim else Palette.Card, RoundedCornerShape(28.dp))
-            .onTouchClick(onSelect).semantics { selected = focused; onClick { onSelect(); true } }
-            .padding(horizontal = if (small) 12.dp else 18.dp, vertical = if (small) 7.dp else 10.dp),
-    ) {
-        Text(text, color = if (active || focused) Color.White else Palette.Text, maxLines = 1,
-            fontWeight = FontWeight.Medium, fontSize = if (small) 14.sp else 17.sp)
+    // В сетке и ленте один обработчик пульта. В настройках фокусом управляет Compose.
+    var localFocus by remember { mutableStateOf(false) }
+    val highlight = focused ?: localFocus
+    val bg = if (active) Palette.AccentDim else Palette.Card
+    val shape = RoundedCornerShape(28.dp)
+    val label: @Composable () -> Unit = {
+        Text(
+            text, color = if (active || highlight) Color.White else Palette.Text, maxLines = 1,
+            fontWeight = FontWeight.Medium, fontSize = if (small) 14.sp else 17.sp,
+            modifier = Modifier.padding(horizontal = if (small) 12.dp else 18.dp, vertical = if (small) 7.dp else 10.dp),
+        )
+    }
+    val frame = modifier.cameraFocus(highlight, 28.dp)
+    if (focused == null) {
+        Surface(
+            onClick = onSelect, enabled = enabled,
+            modifier = frame.onFocusChanged { localFocus = it.isFocused }
+                .then(if (enabled) Modifier.onTouchClick(onSelect) else Modifier),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            colors = ClickableSurfaceDefaults.colors(containerColor = bg, focusedContainerColor = bg),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        ) { label() }
+    } else {
+        Box(
+            frame.background(bg, shape).onTouchClick(onSelect)
+                .semantics { selected = focused; onClick { onSelect(); true } },
+        ) { label() }
     }
 }
 
 @Composable
-internal fun CameraHint(button: String, text: String) {
+internal fun CameraHint(button: String, text: String, overVideo: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             button, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.border(1.dp, Palette.TextDim.copy(alpha = .7f), RoundedCornerShape(5.dp))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
-        Text(text, color = Palette.TextDim, fontSize = 15.sp)
+        Text(text, color = if (overVideo) Color.White else Palette.TextDim, fontSize = 15.sp)
     }
 }

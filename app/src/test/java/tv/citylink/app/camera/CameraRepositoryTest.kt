@@ -151,4 +151,34 @@ class CameraRepositoryTest {
         assertTrue(address.isCancelled)
         assertEquals(CameraListState.Idle, repo.state.value)
     }
+
+    @Test fun manualRetryChecksTheConnectionAgainAndUsesFreshCookies() = runTest {
+        val repo = repo()
+        initSession()
+        enqueue("""[{"id":8,"name":"Подъезд"}]""")
+        repo.refresh()
+        repo.networkChanged(false)
+        assertNull(repo.liveUrl("8"))
+        initSession()
+        enqueue("""[{"id":9,"name":"Двор"}]""")
+        repo.refresh()
+        assertTrue(repo.state.value is CameraListState.Ready)
+        assertEquals("9", (repo.state.value as CameraListState.Ready).items.single().id)
+        assertEquals(4, web.requestCount)
+        web.takeRequest()
+        web.takeRequest()
+        assertNull(web.takeRequest().getHeader("Cookie"))
+    }
+
+    @Test fun malformedPlaylistAndMissingResponseAreRecoverable() = runTest {
+        val repo = repo()
+        initSession()
+        enqueue("""[{"id":8,"name":"Подъезд"}]""")
+        repo.refresh()
+        enqueue("null")
+        assertNull(repo.liveUrl("8"))
+        enqueue("", 204)
+        assertNull(repo.liveUrl("8"))
+        assertTrue(repo.state.value is CameraListState.Ready)
+    }
 }

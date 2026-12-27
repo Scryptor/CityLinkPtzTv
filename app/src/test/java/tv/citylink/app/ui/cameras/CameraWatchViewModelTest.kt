@@ -216,6 +216,31 @@ class CameraWatchViewModelTest {
         assertEquals(1, engine.starts)
         assertFalse(engine.playing)
         assertEquals(CameraPhase.Denied, vm.state.value.phase)
+        vm.stop()
+        vm.start()
+        runCurrent()
+        assertEquals(1, engine.starts)
+        assertEquals(CameraPhase.Denied, vm.state.value.phase)
+        vm.retry()
+        runCurrent()
+        assertEquals(2, engine.starts)
+    }
+
+    @Test fun replacingTheSessionStopsOldSourceBeforeOpeningANewOne() = runTest(main.dispatcher) {
+        open()
+        live()
+        val old = engine.callbacks.single()
+        vm.openStrip()
+        repo.installationChanged("replacement")
+        runCurrent()
+        assertEquals(2, engine.starts)
+        assertFalse(engine.audible)
+        assertNull(vm.state.value.stripId)
+        assertTrue(vm.state.value.grid.audioIds.isEmpty())
+        old(CameraEvent.Frame)
+        old(CameraEvent.Tracks(CameraAudio.Available))
+        assertFalse(engine.audible)
+        assertEquals(CameraPhase.Connecting, vm.state.value.phase)
     }
 
     @Test fun endedOrStalledCameraDoesNotLoopAndMarkExpires() = runTest(main.dispatcher) {

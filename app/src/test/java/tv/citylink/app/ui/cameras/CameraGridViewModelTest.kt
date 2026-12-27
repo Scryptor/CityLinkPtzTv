@@ -1,6 +1,7 @@
 package tv.citylink.app.ui.cameras
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -16,6 +17,7 @@ import tv.citylink.app.camera.CameraSource
 import tv.citylink.app.data.CameraPreferences
 import tv.citylink.app.testutil.MainDispatcherRule
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CameraGridViewModelTest {
     @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
     @get:Rule val tmp = TemporaryFolder()

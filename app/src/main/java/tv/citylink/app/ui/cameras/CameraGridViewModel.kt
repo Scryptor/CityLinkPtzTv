@@ -83,7 +83,11 @@ internal class CameraGridViewModel(
     }
 
     fun load(force: Boolean = false) {
-        if (loading?.isActive == true || (!force && repository.state.value != CameraListState.Idle)) return
+        val list = repository.state.value
+        if (!force && list != CameraListState.Idle) return
+        // Смена сети уже сбросила список. Не ждём завершения отменённого запроса.
+        if (loading?.isActive == true && list != CameraListState.Idle) return
+        loading?.cancel()
         loading = viewModelScope.launch {
             try {
                 repository.installationChanged(preferences.getOrCreateId())

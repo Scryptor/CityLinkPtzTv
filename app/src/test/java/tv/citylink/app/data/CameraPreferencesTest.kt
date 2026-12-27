@@ -3,6 +3,8 @@ package tv.citylink.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -68,6 +70,18 @@ class CameraPreferencesTest {
             fail("failed write must not be reported as a successful rotation")
         } catch (_: IOException) {
             assertEquals(before, prefs.options.first().installationId)
+        }
+    }
+
+    @Test fun emptyOrAllZeroIdIsNeverReused() = runTest {
+        val ds = store(backgroundScope)
+        val prefs = CameraPreferences(ds)
+        for (invalid in listOf("", "00:00:00:00:00:00")) {
+            ds.edit { it[stringPreferencesKey("cameras.installation")] = invalid }
+            val fresh = prefs.getOrCreateId()
+            assertNotEquals(invalid, fresh)
+            assertEquals(2, fresh.take(2).toInt(16) and 3)
+            assertEquals(fresh, prefs.getOrCreateId())
         }
     }
 }
