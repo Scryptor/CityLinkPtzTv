@@ -143,6 +143,7 @@ fun ContentGrid(
     onNearEnd: () -> Unit = {},
     focusKey: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = Insets.Horizontal, vertical = 16.dp),
+    onLongClick: (() -> Unit)? = null,
 ) {
     val unique = remember(items) { items.distinctBy { it.cardKey() } }
     val preload = rememberPreloader(unique)
@@ -173,6 +174,7 @@ fun ContentGrid(
                     },
                     requestFocus = focusKey != null && focusKey == item.cardKey(),
                     width = null,
+                    onLongClick = onLongClick,
                 )
             }
         }

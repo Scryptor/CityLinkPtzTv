@@ -3,6 +3,8 @@ package tv.citylink.app.ui.catalog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,13 +23,15 @@ data class CatalogUiState(
     val error: String? = null,
     val endReached: Boolean = false,
     val panelOpen: Boolean = false,
+    val total: Int? = null,
     val activeCount: Int = 0,
     val genres: List<Pair<Int, String>> = CatalogFilters.GENRES,
 )
 
-/** Фильтры панели (жанр, год, рейтинг, качество) — для бейджа «Фильтры (N)». */
-fun CatalogFilter.activeCount(): Int =
-    listOf(genres.isNotEmpty(), yearFrom > 0 || yearTo > 0, kpFrom > 0, quality.isNotEmpty()).count { it }
+/** Количество условий отбора, независимо от типа, подборки и порядка. */
+fun CatalogFilter.activeCount(): Int = listOf(
+    genres.isNotEmpty(), country != 0, yearFrom > 0 || yearTo > 0, kpFrom > 0 || kpTo > 0, quality.isNotEmpty(),
+).count { it }
 
 class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
     private val _filter = MutableStateFlow(CatalogFilter())
@@ -60,7 +64,11 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
         reload()
     }
 
-    fun selectSection(section: CatalogSection) = update { it.copy(section = section, sorting = "") }
+    fun selectSection(section: CatalogSection) = update {
+        if (section == it.section) it else it.copy(section = section, sorting = "", ascending = false)
+    }
+
+    fun resetFilters() = update { CatalogFilter(type = it.type) }
 
     private fun loadGenres(type: String) {
         if (!repo.hasSections) return
@@ -80,7 +88,10 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
     private fun reload() {
         job?.cancel()
         page = 0
-        _state.update { it.copy(items = emptyList(), loading = true, error = null, endReached = false, activeCount = _filter.value.activeCount()) }
+        _state.update {
+            it.copy(items = emptyList(), loading = true, total = null, error = null,
+                endReached = false, activeCount = _filter.value.activeCount())
+        }
         job = viewModelScope.launch { loadNext() }
     }
 
@@ -93,13 +104,17 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
 
     private suspend fun loadNext() {
         val f = _filter.value
-        when (val r = repo.page(f, page + 1)) {
+        val r = repo.page(f, page + 1)
+        currentCoroutineContext().ensureActive()
+        when (r) {
             is Result.Ok -> {
                 page++
                 val end = r.value.isLastPage || r.value.items.isEmpty()
                 _state.update { state ->
                     val items = (state.items + r.value.items).distinctBy { it.cardKey() }
-                    state.copy(items = items, loading = false, endReached = end || items.size == state.items.size)
+                    val total = r.value.total.takeIf { it > 0 } ?: state.total ?: items.size.takeIf { end }
+                    state.copy(items = items, total = total, loading = false,
+                        endReached = end || items.size == state.items.size || (total != null && items.size >= total))
                 }
             }
             is Result.Err -> _state.update { it.copy(loading = false, error = r.message) }

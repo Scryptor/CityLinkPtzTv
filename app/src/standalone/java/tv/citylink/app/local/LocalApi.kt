@@ -255,6 +255,8 @@ class LocalApi(
                 kpFrom = params["kpFrom"]?.toDoubleOrNull() ?: 0.0,
                 kpTo = params["kpTo"]?.toDoubleOrNull() ?: 0.0,
                 quality = params["quality"].orEmpty(),
+                country = params["country"]?.toIntOrNull() ?: 0,
+                ascending = params["sortOrder"] == "asc",
                 sorting = params["sorting"].orEmpty(),
                 section = CatalogSection.entries.firstOrNull { it.key == params["section"] } ?: CatalogSection.CATALOG,
             ),

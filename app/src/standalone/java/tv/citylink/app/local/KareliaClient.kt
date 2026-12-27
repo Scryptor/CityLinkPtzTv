@@ -92,10 +92,12 @@ class KareliaClient(
             // Обычному каталогу serial/anime/mult требуется флаг new.
             if (section == CatalogSection.CATALOG) addQueryParameter("new", null)
             if (p.genres.isNotEmpty()) addQueryParameter("genres", p.genres)
+            if (p.country != 0) addQueryParameter("country", p.country.toString())
             addQueryParameter("kp_from", kp(p.kpFrom))
             addQueryParameter("kp_to", kp(p.kpTo))
             if (p.quality.isNotEmpty()) addQueryParameter("qualities", p.quality)
             if (sorting.isNotEmpty()) addQueryParameter("sorting", sorting)
+            if (section == CatalogSection.CATALOG && p.ascending) addQueryParameter("sort_order", "asc")
             if (p.yearFrom > 0) addQueryParameter("year_from", p.yearFrom.toString())
             if (p.yearTo > 0) addQueryParameter("year_to", p.yearTo.toString())
         }

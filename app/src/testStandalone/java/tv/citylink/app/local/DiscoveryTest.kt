@@ -32,6 +32,29 @@ class DiscoveryTest {
     private fun listing(rows: List<String>, total: Int = rows.size, last: Boolean = true) =
         json("""{"videos":[${rows.joinToString()}],"videos_count":$total,"isLastPage":$last}""")
 
+    @Test fun catalogCombinesBothBoundsCountryAndGenresWhenSorting() = runBlocking {
+        env.karelia.routes = { _, _, _ -> listing(listOf(video(5)), 57, false) }
+        val filters = mapOf(
+            "type" to "film", "page" to "2", "genres" to "1,14", "country" to "198",
+            "yearFrom" to "2025", "yearTo" to "2026", "kpFrom" to "6", "kpTo" to "8",
+            "quality" to "2,3", "sortOrder" to "asc",
+        )
+        for (sort in listOf("year", "kinopoisk")) {
+            assertEquals(57, api.catalog(filters + ("sorting" to sort)).total)
+            val path = env.karelia.requests.last()
+            assertTrue(path.startsWith("video/ajax/2?"))
+            assertEquals(
+                setOf("new", "genres=1%2C14", "country=198", "year_from=2025", "year_to=2026",
+                    "kp_from=6", "kp_to=8", "qualities=2%2C3", "sorting=$sort", "sort_order=asc"),
+                path.substringAfter('?').split('&').toSet(),
+            )
+        }
+        api.catalog(filters + ("section" to "week"))
+        val top = env.karelia.requests.last()
+        assertTrue(top.contains("sorting=week_top") && top.contains("country=198"))
+        assertFalse(top.contains("sort_order"))
+    }
+
     @Test fun collectionsUseTheirOwnRoutesAndKeepFilters() = runBlocking {
         env.karelia.routes = { _, path, _ ->
             when (path) {

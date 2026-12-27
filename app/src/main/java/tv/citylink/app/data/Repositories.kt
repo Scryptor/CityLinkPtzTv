@@ -86,15 +86,24 @@ data class CatalogFilter(
     val kpFrom: Double = 0.0,
     val quality: String = "",
     val section: CatalogSection = CatalogSection.CATALOG,
+    val country: Int = 0,
+    val kpTo: Double = 0.0,
+    val ascending: Boolean = false,
 ) {
     fun toQuery(page: Int): Map<String, String> = buildMap {
         put("type", type)
-        if (section != CatalogSection.CATALOG) put("section", section.key)
-        if (sorting.isNotEmpty()) put("sorting", sorting)
+        if (section != CatalogSection.CATALOG) {
+            put("section", section.key)
+        } else {
+            if (sorting.isNotEmpty() || ascending) put("sorting", sorting.ifEmpty { "created" })
+            if (ascending) put("sortOrder", "asc")
+        }
+        if (country != 0) put("country", country.toString())
         if (genres.isNotEmpty()) put("genres", genres)
         if (yearFrom > 0) put("yearFrom", yearFrom.toString())
         if (yearTo > 0) put("yearTo", yearTo.toString())
         if (kpFrom > 0) put("kpFrom", if (kpFrom % 1.0 == 0.0) kpFrom.toInt().toString() else kpFrom.toString())
+        if (kpTo > 0) put("kpTo", kpTo.toInt().toString())
         if (quality.isNotEmpty()) put("quality", quality)
         put("page", page.toString())
     }

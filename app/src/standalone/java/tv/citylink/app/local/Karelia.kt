@@ -124,6 +124,8 @@ data class CatalogParams(
     val quality: String = "",
     val sorting: String = "",
     val section: CatalogSection = CatalogSection.CATALOG,
+    val country: Int = 0,
+    val ascending: Boolean = false,
 )
 
 /** `/uploads/images/{hash}.jpg` → `{hash}.jpg` (scraper.ExtractImageHash). */

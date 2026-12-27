@@ -70,6 +70,41 @@ class CatalogViewModelTest {
         assertEquals(4, vm.state.value.activeCount)
     }
 
+    @Test fun switchingOrderRetainsEveryFilterAndClosingDoesNotRefetch() = runTest(main.dispatcher) {
+        val requests = mutableListOf<Map<String, String>>()
+        api.onCatalog = { p ->
+            requests += p
+            page(p.getValue("page").toInt()).copy(total = 16)
+        }
+        val vm = CatalogViewModel(CatalogRepository(api))
+        vm.togglePanel()
+        vm.update { it.copy(kpFrom = 6.0, kpTo = 8.0) }
+        vm.update { it.copy(yearFrom = 2025, yearTo = 2026) }
+        vm.update { it.copy(genres = "1,14", country = 198, quality = "2,3", sorting = "kinopoisk") }
+        advanceUntilIdle()
+        vm.update { it.copy(sorting = "year", ascending = true) }
+        advanceUntilIdle()
+        vm.closePanel()
+        vm.loadMore()
+        advanceUntilIdle()
+        val common = mapOf(
+            "type" to "film", "genres" to "1,14", "quality" to "2,3", "country" to "198",
+            "kpFrom" to "6", "kpTo" to "8", "yearFrom" to "2025", "yearTo" to "2026",
+        )
+        assertEquals(listOf(
+            common + mapOf("page" to "1", "sorting" to "kinopoisk"),
+            common + mapOf("page" to "1", "sorting" to "year", "sortOrder" to "asc"),
+            common + mapOf("page" to "2", "sorting" to "year", "sortOrder" to "asc"),
+        ), requests)
+        assertEquals(5, vm.state.value.activeCount)
+        assertEquals(16, vm.state.value.total)
+        vm.resetFilters()
+        assertEquals(null, vm.state.value.total)
+        advanceUntilIdle()
+        assertEquals(mapOf("type" to "film", "page" to "1"), requests.last())
+        assertEquals(0, vm.state.value.activeCount)
+    }
+
     @Test fun errorState() = runTest(main.dispatcher) {
         val vm = CatalogViewModel(CatalogRepository(api))
         advanceUntilIdle()
