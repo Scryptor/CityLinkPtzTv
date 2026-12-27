@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Search
 @Serializable data object Catalog
 @Serializable data object Tv
+@Serializable data object Cameras
+@Serializable data class CameraWatch(val cameraId: String, val favouritesOnly: Boolean)
 @Serializable data object Library
 @Serializable data object Settings
 
