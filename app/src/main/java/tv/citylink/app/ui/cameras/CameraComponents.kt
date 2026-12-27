@@ -18,7 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -129,7 +129,7 @@ internal fun CameraCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).then(if (focused) Modifier.basicMarquee() else Modifier),
             )
-            if (hasSound) Icon(Icons.Filled.VolumeUp, "Есть звук", Modifier.size(17.dp), tint = Palette.TextDim)
+            if (hasSound) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Есть звук", Modifier.size(17.dp), tint = Palette.TextDim)
         }
     }
 }

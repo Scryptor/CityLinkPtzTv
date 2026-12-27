@@ -172,6 +172,7 @@ internal fun CameraScreen(vm: CameraGridViewModel, onOpen: (String, Boolean) -> 
                                             tile, hasFocus && tab == null && tile.id == state.focusedId,
                                             onOpen = { open(tile) }, onStar = { vm.toggleFavorite(tile.id) },
                                             modifier = Modifier.width(cellWidth), compact = compact,
+                                            hasSound = tile.id in state.audioIds, offline = tile.id in state.offline,
                                         )
                                     }
                                 }

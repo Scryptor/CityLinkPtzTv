@@ -3,6 +3,7 @@ package tv.citylink.app.ui.cameras
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +25,8 @@ internal data class CameraGridState(
     val favoritesOnly: Boolean = false,
     val focusedId: String? = null,
     val sound: Boolean = true,
+    val audioIds: Set<String> = emptySet(),
+    val offline: Set<String> = emptySet(),
     val message: String? = null,
 ) {
     val favorites = all.filter { it.favorite }
@@ -41,6 +44,7 @@ internal class CameraGridViewModel(
     private var loading: Job? = null
     private var preferredId: String? = null
     private var previousIndex = 0
+    private val offlineTimers = mutableMapOf<String, Job>()
 
     init {
         viewModelScope.launch {
@@ -53,7 +57,16 @@ internal class CameraGridViewModel(
         val tiles = (list as? CameraListState.Ready)?.items.orEmpty().mapIndexed { index, camera ->
             CameraTile(camera, index + 1, camera.id in options.favorites)
         }
-        return _state.value.copy(list = list, all = tiles, sound = options.sound)
+        val old = _state.value
+        if (list !== old.list) {
+            offlineTimers.values.forEach { it.cancel() }
+            offlineTimers.clear()
+        }
+        return old.copy(
+            list = list, all = tiles, sound = options.sound,
+            audioIds = if (list === old.list) old.audioIds else emptySet(),
+            offline = if (list === old.list) old.offline else emptySet(),
+        )
     }
 
     private fun applySelection(next: CameraGridState) {
@@ -96,6 +109,27 @@ internal class CameraGridViewModel(
     fun watched(id: String) {
         select(id)
         save { preferences.setLast(id) }
+    }
+
+    suspend fun liveUrl(id: String) = repository.liveUrl(id)
+
+    fun markLive(id: String, hasAudio: Boolean) {
+        offlineTimers.remove(id)?.cancel()
+        val old = state.value
+        _state.value = old.copy(
+            audioIds = if (hasAudio) old.audioIds + id else old.audioIds - id,
+            offline = old.offline - id,
+        )
+    }
+
+    fun markOffline(id: String) {
+        offlineTimers.remove(id)?.cancel()
+        _state.value = state.value.copy(offline = state.value.offline + id, audioIds = state.value.audioIds - id)
+        offlineTimers[id] = viewModelScope.launch {
+            delay(60_000)
+            _state.value = state.value.copy(offline = state.value.offline - id)
+            offlineTimers.remove(id)
+        }
     }
 
     fun toggleFavorite(id: String) {

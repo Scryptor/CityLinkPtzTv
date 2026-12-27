@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +70,9 @@ import androidx.tv.material3.rememberDrawerState
 import tv.citylink.app.AppContainer
 import tv.citylink.app.BuildConfig
 import tv.citylink.app.ui.LocalAppContainer
+import tv.citylink.app.ui.cameras.CameraScreen
+import tv.citylink.app.ui.cameras.CameraWatchScreen
+import tv.citylink.app.ui.cameras.cameraGridViewModel
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
@@ -85,7 +89,10 @@ private fun topItems(hasTv: Boolean) = buildList {
     add(TopItem(Home, "Главная", Icons.Filled.Home))
     add(TopItem(Search, "Поиск", Icons.Filled.Search))
     add(TopItem(Catalog, "Каталог", Icons.Filled.GridView))
-    if (hasTv) add(TopItem(Tv, "ТВ", Icons.Filled.Tv))
+    if (hasTv) {
+        add(TopItem(Tv, "ТВ", Icons.Filled.Tv))
+        add(TopItem(Cameras, "Камеры", Icons.Filled.Videocam))
+    }
     add(TopItem(Library, "Моё", Icons.Filled.Bookmarks))
     add(TopItem(Settings, "Настройки", Icons.Filled.Settings))
 }
@@ -120,7 +127,8 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
             var exitDialog by remember { mutableStateOf(false) }
             val window = (LocalContext.current as? Activity)?.window
             val tablet = BuildConfig.FLAVOR == "standalone" && !isTelevision()
-            val playing = dest?.hasRoute(Player::class) == true || dest?.hasRoute(TvWatch::class) == true
+            val playing = dest?.hasRoute(Player::class) == true || dest?.hasRoute(TvWatch::class) == true ||
+                dest?.hasRoute(CameraWatch::class) == true
             LaunchedEffect(window, tablet, playing) {
                 if (tablet && window != null) {
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -162,6 +170,12 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
                         if (hasTv) {
                             composable<Tv> { TvScreen(nav, it) }
                             composable<TvWatch> { TvWatchScreen(nav, it) }
+                            composable<Cameras> { entry ->
+                                CameraScreen(cameraGridViewModel(entry)) { id, onlyFavorites ->
+                                    if (nav.currentBackStackEntry == entry) nav.navigate(CameraWatch(id, onlyFavorites))
+                                }
+                            }
+                            composable<CameraWatch> { CameraWatchScreen(nav, it) }
                         }
                         composable<Library> { screens.library(nav) }
                         composable<Settings> { screens.settings(nav) }
