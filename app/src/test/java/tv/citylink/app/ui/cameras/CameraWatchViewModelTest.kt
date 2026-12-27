@@ -211,7 +211,10 @@ class CameraWatchViewModelTest {
 
     @Test fun deniedNeverAutoRetries() = runTest(main.dispatcher) {
         open()
+        live()
+        assertTrue(vm.state.value.keepScreenOn)
         engine.emit(CameraEvent.Failure(denied = true))
+        assertFalse(vm.state.value.keepScreenOn)
         advanceTimeBy(90_000)
         assertEquals(1, engine.starts)
         assertFalse(engine.playing)

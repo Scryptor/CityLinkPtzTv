@@ -131,7 +131,8 @@ internal fun CameraCard(
                 color = if (focused) CameraFocus else Palette.TextDim,
             )
             Text(
-                tile.camera.title, fontSize = if (compact) 15.sp else 19.sp, fontWeight = FontWeight.SemiBold,
+                tile.camera.title, fontSize = if (compact) 15.sp else 19.sp,
+                lineHeight = if (compact) 17.sp else 22.sp, fontWeight = FontWeight.SemiBold,
                 color = if (focused) Color.White else Palette.Text, maxLines = if (inStrip || focused) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),

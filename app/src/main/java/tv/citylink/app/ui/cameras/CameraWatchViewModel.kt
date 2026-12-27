@@ -31,6 +31,7 @@ internal data class CameraWatchState(
 ) {
     val playing get() = grid.all.firstOrNull { it.id == playingId }
     val failed get() = phase != CameraPhase.Live && phase != CameraPhase.Connecting
+    val keepScreenOn get() = frame && !failed
 }
 
 internal class CameraWatchViewModel(

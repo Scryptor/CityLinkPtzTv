@@ -1,6 +1,7 @@
 package tv.citylink.app.camera
 
 import kotlinx.serialization.Serializable
+import okhttp3.ConnectionPool
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -49,7 +50,8 @@ internal class CitylinkCameraSource(
     private val api = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(
-            client.newBuilder().cache(null).cookieJar(SessionCookies())
+            // После смены сети session/init не должен уйти через ещё живой сокет старой сети.
+            client.newBuilder().connectionPool(ConnectionPool()).cache(null).cookieJar(SessionCookies())
                 .callTimeout(10, TimeUnit.SECONDS).followRedirects(false).build(),
         )
         .addConverterFactory(ApiJson.asConverterFactory("application/json".toMediaType()))

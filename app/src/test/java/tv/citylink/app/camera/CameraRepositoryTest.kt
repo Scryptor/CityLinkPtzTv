@@ -7,11 +7,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 class CameraRepositoryTest {
     private val web = MockWebServer()
@@ -180,5 +183,44 @@ class CameraRepositoryTest {
         enqueue("", 204)
         assertNull(repo.liveUrl("8"))
         assertTrue(repo.state.value is CameraListState.Ready)
+    }
+
+    @Test fun changingDefaultNetworkAlsoDropsReusedConnections() = runTest {
+        val repo = repo()
+        repeat(2) {
+            initSession()
+            enqueue("[]")
+            repo.refresh()
+            assertEquals(0, web.takeRequest().sequenceNumber)
+            assertEquals(1, web.takeRequest().sequenceNumber)
+            repo.networkChanged(true)
+        }
+    }
+
+    @Test fun lateDenialFromCancelledSelectionDoesNotDropPlayingCamera() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val repo = CameraRepository {
+            object : CameraSource {
+                override suspend fun list() = listOf(Camera("a", "Двор"), Camera("b", "Площадка"))
+                override suspend fun playlist(id: String): String {
+                    if (id == "a") withContext(NonCancellable) {
+                        started.complete(Unit)
+                        finish.await()
+                        throw HttpException(Response.error<Any>(403, "".toResponseBody()))
+                    }
+                    return "second"
+                }
+            }
+        }
+        repo.refresh()
+        val old = launch { repo.liveUrl("a") }
+        started.await()
+        old.cancel()
+        assertEquals("second", repo.liveUrl("b"))
+        finish.complete(Unit)
+        old.join()
+        assertTrue(repo.state.value is CameraListState.Ready)
+        assertEquals("second", repo.liveUrl("b"))
     }
 }

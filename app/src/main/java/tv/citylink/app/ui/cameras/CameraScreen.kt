@@ -159,7 +159,7 @@ internal fun CameraScreen(vm: CameraGridViewModel, onOpen: (String, Boolean) -> 
                     val available = (maxHeight - gap * (rows - 1)) / rows
                     val cellWidth = minOf(
                         (maxWidth - gap * (columns - 1)) / columns,
-                        ((available - if (compact) 39.dp else 52.dp) * (16f / 9f)).coerceAtLeast(64.dp),
+                        ((available - if (compact) 43.dp else 56.dp) * (16f / 9f)).coerceAtLeast(64.dp),
                     )
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                         repeat(rows) { row ->

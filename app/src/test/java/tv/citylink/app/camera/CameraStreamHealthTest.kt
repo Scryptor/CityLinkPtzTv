@@ -57,4 +57,27 @@ class CameraStreamHealthTest {
         waiting.playlist(3, 3, 5_000, ended = false)
         assertEquals(StreamHealth.Stalled, waiting.status())
     }
+
+    @Test fun firstFrameDuringStartupBufferingIsNotProofOfPlayback() {
+        health.buffering(true)
+        health.playlist(1, 3, 5_000, ended = false)
+        time = 3_000
+        health.frame()
+        health.playlist(2, 3, 5_000, ended = false)
+        assertEquals(StreamHealth.Connecting, health.status())
+        time = 17_999
+        health.playlist(5, 3, 5_000, ended = false)
+        assertEquals(StreamHealth.Connecting, health.status())
+        time++
+        assertEquals(StreamHealth.Stalled, health.status())
+    }
+
+    @Test fun leavingStartupBufferingAllowsALiveStream() {
+        health.buffering(true)
+        health.playlist(1, 3, 5_000, ended = false)
+        health.frame()
+        health.playlist(2, 3, 5_000, ended = false)
+        health.buffering(false)
+        assertEquals(StreamHealth.Live, health.status())
+    }
 }

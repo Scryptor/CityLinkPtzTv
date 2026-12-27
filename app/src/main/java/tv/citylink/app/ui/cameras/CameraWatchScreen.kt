@@ -61,18 +61,18 @@ internal fun CameraWatchScreen(nav: NavHostController, entry: NavBackStackEntry)
 
     CameraViewer(vm, settings.controlsTimeoutMs, onExit = {
         if (nav.currentBackStackEntry == entry) nav.popBackStack()
-    }) {
+    }) { keepOn ->
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
                     isFocusable = false
-                    keepScreenOn = true
                     setKeepContentOnPlayerReset(false)
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     player = vm.engine.player
                 }
             },
+            update = { it.keepScreenOn = keepOn },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
@@ -84,7 +84,7 @@ internal fun CameraViewer(
     vm: CameraWatchViewModel,
     controlsTimeoutMs: Int,
     onExit: () -> Unit,
-    video: @Composable () -> Unit,
+    video: @Composable (keepScreenOn: Boolean) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val strip = state.stripId != null
@@ -169,7 +169,7 @@ internal fun CameraViewer(
             true
         }.focusable(),
     ) {
-        video()
+        video(state.keepScreenOn)
         if (!state.frame) Box(Modifier.fillMaxSize().background(Color.Black))
         if (state.phase == CameraPhase.Connecting && !state.frame && !strip) {
             Text("Подключаемся…", Modifier.align(Alignment.Center), color = Palette.Text)

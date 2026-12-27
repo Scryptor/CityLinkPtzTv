@@ -85,6 +85,8 @@ internal class CameraRepository(private val sourceFactory: () -> CameraSource) {
             synchronized(this@CameraRepository) { url.takeIf { session === source } }
         } catch (e: HttpException) {
             if (e.denied) synchronized(this@CameraRepository) {
+                // Отменённый выбор мог получить ответ уже после перехода к другой камере.
+                job.ensureActive()
                 pending.remove(job)
                 if (session === source) reset(CameraListState.Denied)
             }

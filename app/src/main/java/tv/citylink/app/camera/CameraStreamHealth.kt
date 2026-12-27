@@ -15,10 +15,14 @@ internal class CameraStreamHealth(private val now: () -> Long) {
     var hasFrame = false
         private set
 
-    fun frame() { hasFrame = true }
+    fun frame() {
+        // Первый кадр возможен до STATE_READY. Даём на выход из буферизации полный интервал.
+        if (!hasFrame && bufferingSince != null) bufferingSince = now()
+        hasFrame = true
+    }
 
     fun buffering(active: Boolean) {
-        bufferingSince = if (active && hasFrame) bufferingSince ?: now() else null
+        bufferingSince = if (active) bufferingSince ?: now() else null
     }
 
     fun playlist(sequence: Long, count: Int, targetMs: Long, ended: Boolean) {
