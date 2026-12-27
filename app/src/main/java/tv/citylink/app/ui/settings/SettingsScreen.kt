@@ -1,5 +1,10 @@
 package tv.citylink.app.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.Dialog
+import tv.citylink.app.data.CameraOptions
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -71,11 +76,26 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
     val tablet = !isTelevision()
     var editingScale by remember { mutableStateOf(false) }
     var editingDetailScale by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+    val list = rememberLazyListState()
+    var cameraSettings by rememberSaveable { mutableStateOf(false) }
+    val cameraEntry = remember { FocusRequester() }
+    var restoreCameraEntry by remember { mutableStateOf(false) }
+    LaunchedEffect(cameraSettings) {
+        if (!cameraSettings) {
+            (if (restoreCameraEntry) cameraEntry else first).requestFocusWhenReady()
+            restoreCameraEntry = false
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
+        if (cameraSettings) {
+            CameraSettings(vm) {
+                restoreCameraEntry = true
+                cameraSettings = false
+            }
+        } else LazyColumn(
             Modifier.fillMaxSize(),
+            state = list,
             contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -128,6 +148,11 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     )
                 }
             }
+            if (container.tv != null) item {
+                SettingRow("Камеры", "Звук при открытии и идентификатор установки") {
+                    ActionButton("Настроить", { cameraSettings = true }, Modifier.focusRequester(cameraEntry))
+                }
+            }
             item {
                 SettingRow("Кеш картинок", "Постеры скачаются заново") {
                     ActionButton("Очистить", onClick = vm::clearImageCache)
@@ -152,6 +177,63 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)
                     .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             )
+        }
+    }
+}
+
+@Composable
+internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
+    val options by vm.cameraOptions.collectAsStateWithLifecycle(CameraOptions())
+    val change by vm.cameraIdChange.collectAsStateWithLifecycle()
+    val first = remember { FocusRequester() }
+    val regenerate = remember { FocusRequester() }
+    val suffix = options.installationId?.replace(":", "")?.takeLast(8)?.chunked(4)?.joinToString(" · ")
+    BackHandler(onBack = onBack)
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ActionButton("← Настройки", onBack)
+                Text("Камеры", style = MaterialTheme.typography.headlineMedium, color = Palette.Text)
+            }
+        }
+        item {
+            Choice(
+                "Звук при открытии", "Включать звук, если камера передаёт аудио",
+                listOf(true to "Вкл", false to "Выкл"), options.sound, Modifier.focusRequester(first),
+                vm::setCameraSound,
+            )
+        }
+        item {
+            SettingRow("Идентификатор установки", suffix?.let { "Создан на этом устройстве · $it" } ?: "Загрузка…") {
+                ActionButton(
+                    if (change == CameraIdChange.Saving) "Сохранение…" else "Создать новый",
+                    vm::requestCameraIdChange, Modifier.focusRequester(regenerate),
+                )
+            }
+        }
+    }
+
+    if (change == CameraIdChange.Confirm) {
+        Dialog(onDismissRequest = vm::cancelCameraIdChange) {
+            val cancel = remember { FocusRequester() }
+            LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
+            Column(
+                Modifier.width(500.dp).background(Palette.Surface, RoundedCornerShape(18.dp)).padding(26.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text("Создать новый идентификатор?", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
+                Text("Старый идентификатор будет заменён. Избранные камеры и настройки звука сохранятся.", color = Palette.TextDim)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ActionButton("Отмена", vm::cancelCameraIdChange, Modifier.focusRequester(cancel))
+                    ActionButton("Создать новый", vm::confirmCameraIdChange)
+                }
+            }
         }
     }
 }

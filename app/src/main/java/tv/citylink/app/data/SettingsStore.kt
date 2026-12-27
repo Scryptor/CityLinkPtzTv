@@ -36,6 +36,7 @@ data class AppSettings(
 /** Замена localStorage веб-клиента (`Settings`). */
 class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineScope) {
     val searchHistory = SearchHistory(store)
+    internal val cameras = CameraPreferences(store)
 
     private object K {
         val autoplay = booleanPreferencesKey("autoplay")

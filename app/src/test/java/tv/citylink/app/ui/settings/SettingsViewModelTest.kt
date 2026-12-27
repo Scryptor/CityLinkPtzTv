@@ -62,4 +62,21 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertEquals("Синхронизация запущена", vm.message.value)
     }
+
+    @Test fun cancelKeepsCameraIdAndDoubleConfirmOnlyRotatesOnce() = runTest(main.dispatcher) {
+        val prefs = store(tmp.newFolder().resolve("camera.preferences_pb"))
+        val vm = SettingsViewModel(prefs, ContentRepository(api), clearImages = {})
+        val first = prefs.cameras.getOrCreateId()
+        vm.requestCameraIdChange()
+        vm.cancelCameraIdChange()
+        vm.confirmCameraIdChange()
+        advanceUntilIdle()
+        assertEquals(first, prefs.cameras.getOrCreateId())
+        vm.requestCameraIdChange()
+        vm.confirmCameraIdChange()
+        vm.confirmCameraIdChange()
+        advanceUntilIdle()
+        assertTrue(first != prefs.cameras.getOrCreateId())
+        assertEquals("Создан новый идентификатор", vm.message.value)
+    }
 }

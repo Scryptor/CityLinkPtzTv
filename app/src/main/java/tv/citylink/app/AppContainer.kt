@@ -5,6 +5,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.IOException
 import okhttp3.OkHttpClient
 import tv.citylink.app.data.api.dto.ContentDto
 import java.util.concurrent.ConcurrentHashMap
@@ -48,6 +50,16 @@ class AppContainer(context: Context) {
     internal val tvStreamStatus = tv?.let { TvStreamStatusRepository(okHttp) }
     internal val tvGuide = tv?.let {
         TvGuideRepository(okHttp, context.filesDir)
+    }
+
+    init {
+        if (BuildConfig.FLAVOR == "standalone") appScope.launch {
+            try {
+                settings.cameras.getOrCreateId()
+            } catch (_: IOException) {
+                // Раздел повторит инициализацию с обработкой ошибки при первом открытии.
+            }
+        }
     }
 
     /** Карточки из каталога/поиска, ожидающие resolve на Detail (ключ — site:sourceId). */
