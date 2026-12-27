@@ -8,9 +8,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.citylink.app.data.RecentSearch
 import tv.citylink.app.data.Result
+import tv.citylink.app.data.SearchPage
 import tv.citylink.app.data.SearchRepository
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.ui.components.cardKey
@@ -26,6 +29,9 @@ sealed interface SearchUiState {
         val query: String,
         val type: String,
         val focusKey: String? = null,
+        val next: Map<String, Int> = emptyMap(),
+        val loadingMore: Boolean = false,
+        val moreError: String? = null,
     ) : SearchUiState
 }
 
@@ -60,25 +66,72 @@ class SearchViewModel(private val repo: SearchRepository) : ViewModel() {
         searchJob = viewModelScope.launch {
             if (repeat == null) delay(400)
             _results.value = SearchUiState.Loading
-            val result = repo.search(q, t)
+            val first = repo.search(q, t)
+            val result = if (repeat != null && first is Result.Ok) Result.Ok(restorePoster(first.value, repeat)) else first
             ensureActive()
             _results.value = when (result) {
                 is Result.Err -> SearchUiState.Error(result.message)
-                is Result.Ok -> if (result.value.isEmpty()) SearchUiState.Empty else {
+                is Result.Ok -> if (result.value.items.isEmpty()) SearchUiState.Empty else {
                     val target = repeat?.takeIf { lastRecentKey == null }?.let { entry ->
-                        result.value.firstOrNull { it.sourceSite == entry.sourceSite && it.sourceId == entry.sourceId }
-                            ?: result.value.first()
+                        result.value.items.firstOrNull { it.sourceSite == entry.sourceSite && it.sourceId == entry.sourceId }
+                            ?: result.value.items.first()
                     }
-                    SearchUiState.Results(result.value, q, t, target?.cardKey())
+                    SearchUiState.Results(result.value.items, q, t, target?.cardKey(), result.value.next)
                 }
             }
         }
     }
 
+    /** Повтор запроса из истории: ищем выбранный постер только в его разделе.
+     * Ограничиваем ожидание, если тайтл уже исчез или у запроса сотни страниц. */
+    private suspend fun restorePoster(first: SearchPage, entry: RecentSearch): SearchPage {
+        var shown = first
+        withTimeoutOrNull(1_500) {
+            repeat(2) {
+                if (shown.items.any { it.sourceSite == entry.sourceSite && it.sourceId == entry.sourceId }) return@withTimeoutOrNull
+                val page = shown.next[entry.sourceSite] ?: return@withTimeoutOrNull
+                if (page < 2) return@withTimeoutOrNull
+                val more = repo.search(entry.query.trim(), entry.type, mapOf(entry.sourceSite to page))
+                if (more !is Result.Ok) return@withTimeoutOrNull
+                shown = SearchPage(
+                    (shown.items + more.value.items).distinctBy { it.cardKey() },
+                    (shown.next - entry.sourceSite) + more.value.next,
+                )
+            }
+        }
+        return shown
+    }
+
+    fun retry() = search()
+
     fun repeatSearch(entry: RecentSearch) {
         _query.value = entry.query
         _type.value = entry.type
         search(entry)
+    }
+
+    /** При смене запроса это задание отменяется вместе с обычным поиском. */
+    fun loadMore() {
+        val shown = _results.value as? SearchUiState.Results ?: return
+        if (shown.next.isEmpty() || shown.loadingMore || searchJob?.isActive == true) return
+        if (shown.query != _query.value.trim() || shown.type != _type.value) return
+        _results.value = shown.copy(loadingMore = true, moreError = null)
+        searchJob = viewModelScope.launch {
+            val result = repo.search(shown.query, shown.type, shown.next)
+            ensureActive()
+            _results.update { state ->
+                if (state !is SearchUiState.Results || state.query != shown.query || state.type != shown.type) {
+                    return@update state
+                }
+                when (result) {
+                    is Result.Err -> state.copy(loadingMore = false, moreError = result.message)
+                    is Result.Ok -> {
+                        val items = (state.items + result.value.items).distinctBy { it.cardKey() }
+                        state.copy(items = items, loadingMore = false, next = result.value.next)
+                    }
+                }
+            }
+        }
     }
 
     fun resultFocused(key: String) {

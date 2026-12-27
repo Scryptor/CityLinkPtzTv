@@ -1,57 +1,26 @@
 package tv.citylink.app.local
 
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
-import java.io.File
 
 class KareliaParsingTest {
-    /** Вывод Go-парсера (internal/scraper/updates.go) на той же фикстуре. */
-    @Serializable
-    private data class GoItem(
-        val ID: Int, val Title: String, val OriginalTitle: String, val Description: String,
-        val Genres: List<String>? = null, val RatingKP: Double, val RatingKPID: String, val ImageHash: String,
-    )
-
-    private fun UpdateItem.toGo() = GoItem(id, title, originalTitle, description, genres.ifEmpty { null }, ratingKp, ratingKpId, imageHash)
-
-    private val lenient = Json { ignoreUnknownKeys = true }
-
     private val karelia = FakeKarelia()
 
     @After fun tearDown() = karelia.shutdown()
 
-    @Test fun `updates page matches Go parser`() {
-        val golden = lenient.decodeFromString<List<GoItem>>(fixture("updates.golden.json"))
-        val parsed = UpdatesParser.parse(fixture("updates.html"))
-        assertEquals(golden, parsed.map { it.toGo() })
-        val first = parsed.first()
-        assertEquals("Jin Tian Shi Tai Yang Yu", first.originalTitle)
-        assertEquals(listOf("Драма", "Романтика"), first.genres)
-        assertTrue(first.description.startsWith("Чжэн Юй"))
-    }
-
-    /** Сверка на полной живой странице: KP_FULL_HTML + KP_FULL_GOLDEN (снимаются вручную). */
-    @Test fun `full updates page matches Go parser`() {
-        val html = System.getenv("KP_FULL_HTML")?.let(::File)
-        val gold = System.getenv("KP_FULL_GOLDEN")?.let(::File)
-        assumeTrue(html?.exists() == true && gold?.exists() == true)
-        val golden = lenient.decodeFromString<List<GoItem>>(gold!!.readText())
-        val ours = UpdatesParser.parse(html!!.readText()).map { it.toGo() }
-        assertEquals(golden.map { it.ID }, ours.map { it.ID })
-        val diff = golden.zip(ours).filter { (g, o) -> g != o }.joinToString("\n") { (g, o) -> "go=$g\nkt=$o" }
-        assertEquals("", diff)
-    }
-
-    @Test fun `updates without cards falls back to whole page`() {
-        val html = """<h2 class="title"><a href="/video/7" data-id="7">  Тест  </a></h2>
-            <div class="original-title">Test</div>"""
-        assertEquals(listOf(UpdateItem(id = 7, title = "Тест", originalTitle = "Test")), UpdatesParser.parse(html))
+    @Test fun `updates use the ordered catalogue and stop on the last page`() = runTest {
+        karelia.routes = { _, path, _ -> if (path == "ajax/1") json(fixture("latest.json")) else null }
+        val c = KareliaClient(okhttp3.OkHttpClient(), minIntervalMs = 0, base = karelia::base)
+        val rows = c.updates(Site.SERIAL)
+        assertEquals(8, rows.size)
+        assertEquals("Jin Tian Shi Tai Yang Yu", rows.first().originalTitle)
+        assertEquals(listOf("Драма", "Романтика"), rows.first().genresCache.map { it.title })
+        assertTrue(rows.first().description.startsWith("Чжэн Юй"))
+        assertEquals("2026-12-27 19:00:00.000000", rows.first().updateTime?.date)
+        assertEquals(1, karelia.requests.size)
     }
 
     @Test fun `search, catalog, filelist and video parse real responses`() = runTest {

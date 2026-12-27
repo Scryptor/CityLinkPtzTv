@@ -61,12 +61,13 @@ class SyncEngine(
 
     /**
      * Фаза 1 — метаданные со страниц обновлений (сайты параллельно, у каждого своя очередь
-     * rate-limit) → [changed]. Фаза 2 — эпизоды новых/устаревших тайтлов → [changed].
+     * rate-limit) → [changed]. Фаза 2 — обновление ранее загруженных эпизодов → [changed].
      */
     private suspend fun runUpdates(): Outcome = coroutineScope {
         val perSite = Site.entries.map { site -> async { site to fetchAndUpsert(site) } }.awaitAll()
         val ok = perSite.count { it.second != null }
-        if (ok > 0) _changed.tryEmit(Unit)
+        // Если нужно обновлять файлы, показываем новую ленту сразу, до долгих запросов.
+        if (perSite.any { !it.second.isNullOrEmpty() }) _changed.tryEmit(Unit)
 
         perSite.map { (site, stale) ->
             async {
@@ -84,7 +85,11 @@ class SyncEngine(
         Outcome.Done(ok)
     }
 
-    /** Страница обновлений сайта → upsert метаданных. Возвращает (contentId, sourceId) тех, кому нужны эпизоды; null — сайт недоступен. */
+    /**
+     * Сначала читаем весь раздел, затем одной транзакцией заменяем только его позиции.
+     * При ошибке второй/третьей страницы сохраняем предыдущую выдачу. Карточки, эпизоды
+     * и пользовательские данные при выходе тайтла из ленты остаются в БД.
+     */
     private suspend fun fetchAndUpsert(site: Site): List<Pair<Int, Int>>? {
         val items = try {
             bg.updates(site)
@@ -94,34 +99,27 @@ class SyncEngine(
             Log.w(TAG, "updates $site: $e")
             return null
         }
-        return db.write { items.mapNotNull { upsertFromUpdate(site, it)?.let { id -> id to it.id } } }
-    }
-
-    /** syncFromUpdate без filelist: свежее 6 ч — пропуск. */
-    private fun Tx.upsertFromUpdate(site: Site, item: UpdateItem): Int? {
-        val updatedAt = long("SELECT updated_at FROM content WHERE source_site = ? AND source_id = ?", site.key, item.id)
-        val now = clock.now()
-        if (updatedAt != null && now - updatedAt < FRESH_UPDATE_MS) return null
-        val id = one(
-            """INSERT INTO content (source_site, source_id, title, original_title, description, content_type,
-                   rating_kp, rating_kp_id, image_hash, created_at, updated_at, comments_count, likes_count)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (source_site, source_id) DO UPDATE SET
-                   title = excluded.title, original_title = excluded.original_title,
-                   description = CASE WHEN excluded.description != '' THEN excluded.description ELSE content.description END,
-                   rating_kp = CASE WHEN excluded.rating_kp > 0 THEN excluded.rating_kp ELSE content.rating_kp END,
-                   rating_kp_id = CASE WHEN excluded.rating_kp_id != '' THEN excluded.rating_kp_id ELSE content.rating_kp_id END,
-                   image_hash = CASE WHEN excluded.image_hash != '' THEN excluded.image_hash ELSE content.image_hash END,
-                   comments_count = COALESCE(excluded.comments_count, content.comments_count),
-                   likes_count = COALESCE(excluded.likes_count, content.likes_count),
-                   updated_at = excluded.updated_at
-               RETURNING id""",
-            site.key, item.id, item.title, item.originalTitle, item.description, site.contentType,
-            item.ratingKp, item.ratingKpId, item.imageHash, now, now,
-            item.commentsCount, item.likesCount,
-        ) { it.int(0) } ?: return null
-        linkGenres(id, item.genres)
-        return id
+        return db.write {
+            val cached = query(
+                """SELECT c.source_id, c.updated_at, f.changed_at FROM content c
+                   LEFT JOIN update_feed f ON f.content_id = c.id
+                   WHERE c.source_site = ? AND c.source_id IN (${placeholders(items.size)})
+                     AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = c.id)""",
+                site.key, *items.map { it.id }.toTypedArray(),
+            ) { r -> r.int(0) to (r.long(1) to r.str(2)) }.toMap()
+            exec("DELETE FROM update_feed WHERE content_id IN (SELECT id FROM content WHERE source_site = ?)", site.key)
+            items.mapIndexedNotNull { position, video ->
+                val now = clock.now()
+                val id = upsertCard(site, video.toCard(site), now)
+                // Все четыре источника передают дату в одном формате и часовом поясе.
+                val stamp = video.updateTime?.date.orEmpty()
+                exec("INSERT INTO update_feed (content_id, changed_at, position) VALUES (?, ?, ?)", id, stamp, position)
+                // Впервые файлы нужны при открытии. Уже загруженные обновляем в фоне.
+                val (syncedAt, previous) = cached[video.id] ?: return@mapIndexedNotNull null
+                val changed = previous.isNotEmpty() && stamp.isNotEmpty() && stamp != previous
+                if (changed || now - syncedAt >= FRESH_UPDATE_MS) id to video.id else null
+            }
+        }
     }
 
     /** Сезоны и эпизоды тайтла (syncFilelist): сеть — вне транзакции, запись — одной транзакцией. */
@@ -182,11 +180,11 @@ class SyncEngine(
                 ) { r -> OnDemandState(Site.of(r.str(0)), r.int(1), r.long(2), r.str(3), r.str(4), r.str(5), r.int(6), r.int(7)) }
             } ?: return
             val site = st.site ?: return
-            val needsMetadata = st.title.isEmpty() || st.imageHash.isEmpty() || st.description.isEmpty() || st.countries == 0
-            val stale = clock.wall() - st.updatedAt >= ON_DEMAND_STALE_MS
-            if (st.episodes > 0 && !stale && !needsMetadata) return
+            val needsFiles = st.episodes == 0 || clock.wall() - st.updatedAt >= ON_DEMAND_STALE_MS
+            val needsMetadata = needsFiles || st.title.isEmpty() || st.imageHash.isEmpty() ||
+                st.description.isEmpty() || st.countries == 0
 
-            if (st.episodes == 0 || stale) {
+            if (needsFiles) {
                 logErrors("on-demand filelist $contentId") { syncFilelist(interactive, site, st.sourceId, contentId) }
             }
             if (needsMetadata) logErrors("enrich $contentId") { enrich(site, st.sourceId, contentId) }
@@ -229,17 +227,7 @@ class SyncEngine(
                 v.imdbIndex, extractImageHash(v.imagePath), v.has720, v.has1080, v.filesCount, v.commentsCount, v.localVotesCount,
             )
             linkGenres(contentId, v.genresCache.map { it.title })
-            for (c in v.countriesCache) {
-                if (c.title.isEmpty()) continue
-                exec(
-                    "INSERT INTO countries (title, code) VALUES (?, ?) ON CONFLICT (title) DO UPDATE SET code = excluded.code",
-                    c.title, c.code,
-                )
-                exec(
-                    "INSERT OR IGNORE INTO content_countries (content_id, country_id) SELECT ?, id FROM countries WHERE title = ?",
-                    contentId, c.title,
-                )
-            }
+            linkCountries(contentId, v.toCard(site).countries)
         }
     }
 

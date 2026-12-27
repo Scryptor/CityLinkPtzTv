@@ -118,7 +118,6 @@ class FakeKarelia {
 }
 
 fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
-fun html(body: String) = MockResponse().setHeader("Content-Type", "text/html").setBody(body)
 
 /** Всё, что нужно LocalApi, поверх in-memory SQLite и [FakeKarelia]. */
 class LocalEnv(scope: CoroutineScope, wallStart: Long = 1_700_000_000_000L) {

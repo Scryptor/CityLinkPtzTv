@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.citylink.app.data.CatalogFilter
 import tv.citylink.app.data.CatalogRepository
+import tv.citylink.app.data.CatalogSection
 import tv.citylink.app.data.Result
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.ui.components.cardKey
 
 data class CatalogUiState(
     val items: List<ContentDto> = emptyList(),
@@ -20,6 +22,7 @@ data class CatalogUiState(
     val endReached: Boolean = false,
     val panelOpen: Boolean = false,
     val activeCount: Int = 0,
+    val genres: List<Pair<Int, String>> = CatalogFilters.GENRES,
 )
 
 /** Фильтры панели (жанр, год, рейтинг, качество) — для бейджа «Фильтры (N)». */
@@ -35,19 +38,44 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
     var lastFocusKey: String? = null
     private var page = 0
     private var job: Job? = null
+    private var genreJob: Job? = null
+    val hasSections: Boolean get() = repo.hasSections
 
     init { reload() }
 
     /** Смена фильтра: сброс на стр. 1, текущая загрузка отменяется. */
     fun update(transform: (CatalogFilter) -> CatalogFilter) {
-        val f = transform(_filter.value)
-        if (f == _filter.value) return
+        val old = _filter.value
+        var f = transform(old)
+        if (!f.section.supports(f.type)) f = f.copy(section = CatalogSection.CATALOG)
+        if (f == old) return
+        if (old.type != f.type) {
+            if (hasSections && f.genres == old.genres) f = f.copy(genres = "")
+            genreJob?.cancel()
+            _state.update { it.copy(genres = CatalogFilters.GENRES) }
+        }
         _filter.value = f
+        if (old.type != f.type && _state.value.panelOpen) loadGenres(f.type)
         lastFocusKey = null
         reload()
     }
 
-    fun retry() = reload()
+    fun selectSection(section: CatalogSection) = update { it.copy(section = section, sorting = "") }
+
+    private fun loadGenres(type: String) {
+        if (!repo.hasSections) return
+        genreJob?.cancel()
+        genreJob = viewModelScope.launch {
+            val options = repo.genres(type)
+            if (options.isNotEmpty() && type == _filter.value.type) _state.update { it.copy(genres = options) }
+        }
+    }
+
+    fun retry() {
+        if (_state.value.items.isEmpty()) return reload()
+        _state.update { it.copy(error = null) }
+        loadMore()
+    }
 
     private fun reload() {
         job?.cancel()
@@ -69,12 +97,18 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
             is Result.Ok -> {
                 page++
                 val end = r.value.isLastPage || r.value.items.isEmpty()
-                _state.update { it.copy(items = it.items + r.value.items, loading = false, endReached = end) }
+                _state.update { state ->
+                    val items = (state.items + r.value.items).distinctBy { it.cardKey() }
+                    state.copy(items = items, loading = false, endReached = end || items.size == state.items.size)
+                }
             }
-            is Result.Err -> _state.update { it.copy(loading = false, error = if (it.items.isEmpty()) r.message else null, endReached = it.items.isNotEmpty()) }
+            is Result.Err -> _state.update { it.copy(loading = false, error = r.message) }
         }
     }
 
-    fun togglePanel() = _state.update { it.copy(panelOpen = !it.panelOpen) }
+    fun togglePanel() {
+        _state.update { it.copy(panelOpen = !it.panelOpen) }
+        if (_state.value.panelOpen) loadGenres(_filter.value.type)
+    }
     fun closePanel() = _state.update { it.copy(panelOpen = false) }
 }

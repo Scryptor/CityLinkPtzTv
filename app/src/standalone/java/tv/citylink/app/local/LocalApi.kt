@@ -10,6 +10,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
+import tv.citylink.app.data.CatalogSection
+import tv.citylink.app.data.DiscoverySource
+import tv.citylink.app.data.SearchPage
 import tv.citylink.app.data.ProgressLookup
 import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.data.api.dto.AppVersionDto
@@ -43,7 +46,7 @@ class LocalApi(
     private val sync: SyncEngine,
     private val karelia: KareliaClient,
     private val clock: Clock,
-) : CityLinkApi, ProgressLookup {
+) : CityLinkApi, ProgressLookup, DiscoverySource {
 
     // ---- watch (handlers_watch.go) ----
 
@@ -162,7 +165,11 @@ class LocalApi(
     override suspend fun updates(page: Int): ItemsResponse = guard {
         val p = page.coerceAtLeast(1)
         db.read {
-            val items = query("SELECT $COLS FROM content c ORDER BY c.updated_at DESC LIMIT 20 OFFSET ?", (p - 1) * 20) { content(it) }
+            val items = query(
+                """SELECT $COLS FROM update_feed f JOIN content c ON c.id = f.content_id
+                   ORDER BY f.changed_at DESC, f.position, c.source_site, c.id LIMIT ? OFFSET ?""",
+                PAGE_SIZE, (p - 1) * PAGE_SIZE,
+            ) { content(it) }
             ItemsResponse(items = withGenres(items), page = p)
         }
     }
@@ -182,57 +189,57 @@ class LocalApi(
         val site = Site.of(item.sourceSite)
         if (site == null || item.sourceId == 0) throw httpError(400, "sourceSite and sourceId required")
         val id = db.write {
-            val now = clock.now()
-            val id = one(
-                """INSERT INTO content (source_site, source_id, title, original_title, description, content_type,
-                       year, rating_kp, rating_imdb, image_hash, has_720, has_1080, files_count, created_at, updated_at, comments_count, likes_count)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT (source_site, source_id) DO UPDATE SET
-                       title = CASE WHEN excluded.title != '' THEN excluded.title ELSE content.title END,
-                       original_title = CASE WHEN excluded.original_title != '' THEN excluded.original_title ELSE content.original_title END,
-                       description = CASE WHEN excluded.description != '' THEN excluded.description ELSE content.description END,
-                       year = CASE WHEN excluded.year > 0 THEN excluded.year ELSE content.year END,
-                       rating_kp = CASE WHEN excluded.rating_kp > 0 THEN excluded.rating_kp ELSE content.rating_kp END,
-                       rating_imdb = CASE WHEN excluded.rating_imdb > 0 THEN excluded.rating_imdb ELSE content.rating_imdb END,
-                       image_hash = CASE WHEN excluded.image_hash != '' THEN excluded.image_hash ELSE content.image_hash END,
-                       has_720 = excluded.has_720 OR content.has_720,
-                       has_1080 = excluded.has_1080 OR content.has_1080,
-                       files_count = CASE WHEN excluded.files_count > 0 THEN excluded.files_count ELSE content.files_count END,
-                       comments_count = COALESCE(excluded.comments_count, content.comments_count),
-                       likes_count = COALESCE(excluded.likes_count, content.likes_count),
-                       updated_at = excluded.updated_at
-                   RETURNING id""",
-                site.key, item.sourceId, item.title, item.originalTitle, item.description, site.contentType,
-                item.year, item.ratingKp, item.ratingImdb, item.imageHash, item.has720, item.has1080, item.filesCount,
-                now, now, item.commentsCount, item.likesCount,
-            ) { it.int(0) } ?: throw httpError(500, "upsert failed")
-            linkGenres(id, item.genres.map { it.title })
-            id
+            // Карточка из кеша поиска/подборки может быть старее уже загруженных подробностей.
+            one("SELECT id FROM content WHERE source_site = ? AND source_id = ?", site.key, item.sourceId) { it.int(0) }
+                ?: upsertCard(site, item, clock.now())
         }
         sync.onDemand(id)
         db.read { detail(id) } ?: throw httpError(500, "Database error")
     }
 
-    override suspend fun search(q: String, type: String?): ItemsResponse = guard {
-        if (q.isEmpty()) return@guard ItemsResponse()
-        val sites = Site.forType(type)
+    override suspend fun search(q: String, type: String?): ItemsResponse {
+        val page = searchPage(q, type, null)
+        return ItemsResponse(items = page.items, isLastPage = page.next.isEmpty())
+    }
+
+    override suspend fun searchPage(query: String, type: String?, pages: Map<String, Int>?): SearchPage = guard {
+        if (query.isBlank()) return@guard SearchPage(emptyList())
+        val sites = Site.forType(type).filter { pages == null || it.key in pages }
+        if (sites.isEmpty()) return@guard SearchPage(emptyList())
         val results = coroutineScope {
             sites.map { site ->
                 async {
-                    try {
-                        site to karelia.search(site, q).videos
+                    val number = pages?.get(site.key) ?: 1
+                    val response = try {
+                        karelia.search(site, query, number)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.w(TAG, "search $site: $e")
+                        Log.w(TAG, "search $site: ${e.javaClass.simpleName}")
                         null
                     }
+                    Triple(site, number, response)
                 }
             }.awaitAll()
         }
-        // Все сайты недоступны — это ошибка, а не «ничего не найдено».
-        if (results.all { it == null }) throw IOException("karelia.pro unavailable")
-        ItemsResponse(items = results.filterNotNull().flatMap { (site, videos) -> videos.map { it.toCard(site) } })
+        val next = mutableMapOf<String, Int>()
+        val items = results.flatMap { (site, number, response) ->
+            // Ошибка одного раздела не прячет остальные и не сдвигает его страницу.
+            when {
+                response == null -> next[site.key] = number
+                response.hasMore(number) -> next[site.key] = number + 1
+            }
+            response?.videos.orEmpty().filter { it.id > 0 }.map { it.toCard(site) }
+        }
+        if (items.isEmpty() && results.any { it.third == null }) throw IOException("karelia.pro unavailable")
+        SearchPage(items.distinctBy { it.sourceSite to it.sourceId }, next)
+    }
+
+    override suspend fun catalogGenres(type: String): List<GenreDto> = guard {
+        karelia.portalGenres(Site.catalogSite(type))
+            .filter { it.id > 0 && it.title.isNotBlank() }
+            .distinctBy { it.id }
+            .map { GenreDto(it.id, it.title.trim()) }
     }
 
     override suspend fun catalog(params: Map<String, String>): ItemsResponse = guard {
@@ -249,12 +256,13 @@ class LocalApi(
                 kpTo = params["kpTo"]?.toDoubleOrNull() ?: 0.0,
                 quality = params["quality"].orEmpty(),
                 sorting = params["sorting"].orEmpty(),
+                section = CatalogSection.entries.firstOrNull { it.key == params["section"] } ?: CatalogSection.CATALOG,
             ),
         )
         ItemsResponse(
             items = resp.videos.map { it.toCard(site) },
             page = page,
-            pages = if (resp.videosCount > 0) (resp.videosCount + 19) / 20 else 0,
+            pages = if (resp.videosCount > 0) (resp.videosCount + PAGE_SIZE - 1) / PAGE_SIZE else 0,
             total = resp.videosCount,
             isLastPage = resp.isLastPage,
         )
@@ -393,25 +401,6 @@ class LocalApi(
     override suspend fun appVersion(): AppVersionDto = throw httpError(404, "No self-update")
 
     // ----
-
-    private fun tv.citylink.app.local.SourceVideo.toCard(site: Site) = ContentDto(
-        sourceSite = site.key,
-        sourceId = id,
-        title = title,
-        originalTitle = originalTitle,
-        description = description,
-        contentType = site.contentType,
-        year = year,
-        ratingKp = kinopoiskIndex,
-        ratingImdb = imdbIndex,
-        imageHash = extractImageHash(imagePath),
-        has720 = has720,
-        has1080 = has1080,
-        filesCount = filesCount,
-        commentsCount = commentsCount,
-        likesCount = localVotesCount,
-        genres = genresCache.map { GenreDto(it.id, it.title) },
-    )
 
     /** Неожиданная ошибка (SQLite и пр.) → HTTP 500, а не падение приложения. */
     private suspend fun <T> guard(block: suspend () -> T): T = try {

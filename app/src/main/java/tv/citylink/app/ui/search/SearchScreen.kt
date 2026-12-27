@@ -70,8 +70,10 @@ import androidx.tv.material3.Text
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.ContentGrid
 import tv.citylink.app.ui.components.EmptyState
+import tv.citylink.app.ui.components.ErrorState
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.OnScreenKeyboard
+import tv.citylink.app.ui.components.PageRetry
 import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.components.isTelevision
@@ -290,7 +292,7 @@ fun SearchScreen(nav: NavHostController) {
                         repeat(columns) { SkeletonBox(Modifier.weight(1f).aspectRatio(2f / 3f)) }
                     }
                     SearchUiState.Empty -> EmptyState("Ничего не найдено", "Попробуйте другое название или тип")
-                    is SearchUiState.Error -> EmptyState(r.message)
+                    is SearchUiState.Error -> ErrorState(r.message, onRetry = vm::retry)
                     is SearchUiState.Results -> key(r.query, r.type) {
                         val grid = rememberLazyGridState()
                         val target = pendingFocus ?: r.focusKey
@@ -299,6 +301,16 @@ fun SearchScreen(nav: NavHostController) {
                                 val index = r.items.distinctBy { it.cardKey() }.indexOfFirst { it.cardKey() == target }
                                 if (index >= 0) grid.scrollToItem(index)
                             }
+                        }
+                        if (r.moreError != null) {
+                            PageRetry(
+                                r.moreError,
+                                onRetry = {
+                                    pendingFocus = vm.lastFocusKey
+                                    vm.loadMore()
+                                },
+                                modifier = Modifier.padding(end = endPadding),
+                            )
                         }
                         ContentGrid(
                             items = r.items,
@@ -309,6 +321,7 @@ fun SearchScreen(nav: NavHostController) {
                                 else nav.openDetail(it, container)
                             },
                             onItemFocus = { vm.resultFocused(it.cardKey()); pendingFocus = null },
+                            onNearEnd = { if (r.moreError == null) vm.loadMore() },
                             focusKey = target,
                             contentPadding = PaddingValues(end = endPadding, top = 12.dp, bottom = 40.dp),
                         )

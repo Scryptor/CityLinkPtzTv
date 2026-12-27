@@ -42,7 +42,7 @@ class LocalApiTest {
                     "imdbIndex":6.9,"has720":true,"has1080":true,"filesCount":$filesCount,
                     "genresCache":[{"id":1,"title":"Драма"}],"countriesCache":[{"id":7,"title":"Россия","code":"ru"}]}}""",
                 )
-                site == "serial" && path == "updates" -> html(fixture("updates.html"))
+                site == "serial" && path == "ajax/1" -> json(fixture("latest.json"))
                 else -> null
             }
         }
@@ -253,16 +253,18 @@ class LocalApiTest {
         val first = items.single { it.sourceId == 49340 }
         assertEquals("Jin Tian Shi Tai Yang Yu", first.originalTitle)
         assertEquals(listOf("Драма", "Романтика"), first.genres.map { it.title })
-        assertEquals(8, env.karelia.count("serial/ajax/filelist"))
+        assertEquals(0, env.karelia.count("serial/ajax/filelist"))
+        api.content(items.single { it.sourceId == 48895 }.id)
+        assertEquals(1, env.karelia.count("serial/ajax/filelist"))
         assertTrue(env.sync.lastSyncAt() > 0)
         // через час — свежие (< 6 ч) не перекачиваются
         env.wall += 3_600_000
         env.sync.syncUpdates()
-        assertEquals(8, env.karelia.count("serial/ajax/filelist"))
+        assertEquals(1, env.karelia.count("serial/ajax/filelist"))
         // через 7 ч — снова
         env.wall += 6 * 3_600_000
         env.sync.syncUpdates()
-        assertEquals(16, env.karelia.count("serial/ajax/filelist"))
+        assertEquals(2, env.karelia.count("serial/ajax/filelist"))
     }
 
     @Test fun `sync with every site down reports zero and keeps last sync`() = runBlocking {
@@ -271,7 +273,7 @@ class LocalApiTest {
     }
 
     @Test fun `manual sync while one is running answers 429`() = runBlocking {
-        env.karelia.routes = { _, path, _ -> if (path == "updates") html("").setBodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS) else null }
+        env.karelia.routes = { _, path, _ -> if (path == "ajax/1") json(fixture("latest.json")).setBodyDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS) else null }
         assertEquals("sync started", api.syncUpdates().status)
         assertEquals(429, httpCode { api.syncUpdates() })
     }

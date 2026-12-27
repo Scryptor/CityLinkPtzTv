@@ -46,7 +46,7 @@ class ReviewCountsTest {
 
     @Test fun updateListCountsBelongToTheirOwnTitle() = runBlocking {
         env.karelia.routes = { site, path, _ ->
-            if (site == "serial" && path == "updates") html(fixture("updates.html")) else null
+            if (site == "serial" && path == "ajax/1") json(fixture("latest.json")) else null
         }
         env.sync.syncUpdates()
         val values = env.db.read {
@@ -66,6 +66,7 @@ class ReviewCountsTest {
         api.saveProgress(ProgressRequest(card.id, episode.id, 315, 1800))
         env.db.read {
             exec("UPDATE user_library SET manual = 1, rating = 9 WHERE content_id = ?", card.id)
+            exec("DROP TABLE update_feed")
             exec("ALTER TABLE content DROP COLUMN comments_count")
             exec("ALTER TABLE content DROP COLUMN likes_count")
             exec("PRAGMA user_version = 1")

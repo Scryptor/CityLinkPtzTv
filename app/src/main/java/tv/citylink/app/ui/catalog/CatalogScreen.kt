@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,11 +34,13 @@ import androidx.navigation.NavHostController
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import tv.citylink.app.data.CatalogFilter
+import tv.citylink.app.data.CatalogSection
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.ContentGrid
 import tv.citylink.app.ui.components.EmptyState
 import tv.citylink.app.ui.components.ErrorState
 import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.PageRetry
 import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.nav.openDetail
@@ -94,8 +95,10 @@ fun CatalogScreen(nav: NavHostController) {
                 )
             }
             item { Box(Modifier.width(1.dp).height(28.dp).background(Palette.TextDim)) }
-            items(CatalogFilters.SORTS, key = { "s" + it.first }) { (v, l) ->
-                FilterChip(l, filter.sorting == v, onClick = { vm.update { it.copy(sorting = v) } })
+            if (filter.section == CatalogSection.CATALOG) {
+                items(CatalogFilters.SORTS, key = { "s" + it.first }) { (v, l) ->
+                    FilterChip(l, filter.sorting == v, onClick = { vm.update { it.copy(sorting = v) } })
+                }
             }
             item {
                 FilterChip(
@@ -105,10 +108,33 @@ fun CatalogScreen(nav: NavHostController) {
             }
         }
 
-        AnimatedVisibility(state.panelOpen) { FilterPanel(filter, vm::update) }
+        if (vm.hasSections) {
+            LazyRow(
+                Modifier.focusRestorer(),
+                contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(CatalogSection.entries.filter { it.supports(filter.type) }, key = { it.name }) { section ->
+                    FilterChip(section.label, filter.section == section, onClick = { vm.selectSection(section) })
+                }
+            }
+        }
 
+        AnimatedVisibility(state.panelOpen) { FilterPanel(filter, state.genres, vm::update) }
+
+        val error = state.error
+        if (error != null && state.items.isNotEmpty()) {
+            PageRetry(
+                error,
+                onRetry = {
+                    pendingFocus = vm.lastFocusKey
+                    vm.retry()
+                },
+                modifier = Modifier.padding(horizontal = Insets.Horizontal),
+            )
+        }
         when {
-            state.error != null -> ErrorState(state.error!!, onRetry = vm::retry)
+            error != null && state.items.isEmpty() -> ErrorState(error, onRetry = vm::retry)
             state.items.isEmpty() && state.loading -> Row(
                 Modifier.padding(horizontal = Insets.Horizontal, vertical = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -126,9 +152,13 @@ fun CatalogScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun FilterPanel(f: CatalogFilter, update: ((CatalogFilter) -> CatalogFilter) -> Unit) {
+private fun FilterPanel(
+    f: CatalogFilter,
+    genres: List<Pair<Int, String>>,
+    update: ((CatalogFilter) -> CatalogFilter) -> Unit,
+) {
     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilterRow("Жанр", listOf("" to "Все") + CatalogFilters.GENRES.map { it.first.toString() to it.second }, f.genres) { v ->
+        FilterRow("Жанр", listOf("" to "Все") + genres.map { it.first.toString() to it.second }, f.genres) { v ->
             update { it.copy(genres = v) }
         }
         FilterRow(

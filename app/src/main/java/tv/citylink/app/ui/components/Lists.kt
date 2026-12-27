@@ -14,9 +14,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +32,7 @@ import androidx.tv.material3.Text
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.first
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.theme.Insets
@@ -82,6 +88,15 @@ fun ContentRow(
 ) {
     val unique = remember(items) { items.distinctBy { it.cardKey() } }
     val preload = rememberPreloader(unique)
+    val list = rememberLazyListState()
+    val onEnd by rememberUpdatedState(onNearEnd)
+    // При прокрутке пальцем фокус не переходит с карточки на карточку.
+    LaunchedEffect(list, unique.size) {
+        snapshotFlow {
+            list.canScrollBackward && (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= unique.size - 3
+        }.first { it }
+        onEnd()
+    }
     Column(modifier) {
         Text(
             title,
@@ -91,6 +106,7 @@ fun ContentRow(
         )
         PivotScroll(Insets.Horizontal) {
             LazyRow(
+                state = list,
                 modifier = Modifier.focusRestorer(),
                 contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -130,6 +146,13 @@ fun ContentGrid(
 ) {
     val unique = remember(items) { items.distinctBy { it.cardKey() } }
     val preload = rememberPreloader(unique)
+    val onEnd by rememberUpdatedState(onNearEnd)
+    LaunchedEffect(state, unique.size, columns) {
+        snapshotFlow {
+            state.canScrollBackward && (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= unique.size - columns
+        }.first { it }
+        onEnd()
+    }
     PivotScroll(120.dp) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),

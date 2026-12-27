@@ -13,6 +13,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import tv.citylink.app.data.CatalogSection
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -37,21 +38,64 @@ class KareliaClient(
 
     private val limiters = ConcurrentHashMap<String, Limiter>()
 
-    suspend fun updates(site: Site): List<UpdateItem> =
-        fetch(url(site, "updates")) { UpdatesParser.parse(it) }
+    /** До 50 последних карточек в порядке источника. Неполная загрузка не заменяет кеш. */
+    suspend fun updates(site: Site): List<SourceVideo> {
+        val items = LinkedHashMap<Int, SourceVideo>()
+        var expected = 0
+        val maxPages = (FEED_SIZE + PAGE_SIZE - 1) / PAGE_SIZE
+        for (page in 1..maxPages) {
+            val result = catalog(site, CatalogParams(page = page))
+            if (page == 1) expected = minOf(FEED_SIZE, result.videosCount)
+            if (result.videos.isEmpty()) throw IOException("Empty catalog page $page for ${site.key}")
+            for (video in result.videos) {
+                if (video.id <= 0 || video.title.isBlank()) throw IOException("Invalid catalog item")
+                items.putIfAbsent(video.id, video)
+                if (items.size == FEED_SIZE) return items.values.toList()
+            }
+            if (result.isLastPage || result.videosCount in 1..items.size ||
+                (result.videosCount == 0 && result.videos.size < PAGE_SIZE)
+            ) break
+        }
+        if (items.size < expected) throw IOException("Incomplete catalog for ${site.key}")
+        return items.values.toList()
+    }
 
-    suspend fun search(site: Site, query: String): SearchResponse =
-        fetch(url(site, "ajax/search") { addQueryParameter("query", query) }) { KareliaJson.decodeFromString(it) }
+    suspend fun search(site: Site, query: String, page: Int = 1): SearchResponse {
+        // Не переходим по URL из ответа. Страницы всегда остаются на том же сайте.
+        val path = if (page <= 1) "ajax/search" else "ajax/search/$page"
+        return fetch(url(site, path) {
+            addQueryParameter("query", query)
+            if (page > 1) {
+                addQueryParameter("kp_from", "0")
+                addQueryParameter("kp_to", "0")
+            }
+        }) { KareliaJson.decodeFromString(it) }
+    }
+
+    /** Общий для веб-портала и приложения справочник. Данные устройства не нужны. */
+    suspend fun portalGenres(site: Site): List<SourceGenre> =
+        fetch(url(site, "apiportal/genres")) { KareliaJson.decodeFromString(it) }
 
     suspend fun catalog(site: Site, p: CatalogParams): CatalogResponse {
-        // Ключи по алфавиту, как url.Values.Encode(); "new" обязателен для serial/anime/mult.
-        val u = url(site, "ajax/${p.page.coerceAtLeast(1)}") {
-            addQueryParameter("new", null)
+        val section = p.section.takeIf { it.supports(site.contentType) } ?: CatalogSection.CATALOG
+        val path = when (section) {
+            CatalogSection.CATALOG -> "ajax"
+            CatalogSection.CINEMA -> "ajax/new_in_cinema"
+            else -> "ajax/top"
+        }
+        val sorting = when (section) {
+            CatalogSection.CATALOG -> p.sorting
+            CatalogSection.CINEMA -> ""
+            else -> "${section.key}_top"
+        }
+        val u = url(site, "$path/${p.page.coerceAtLeast(1)}") {
+            // Обычному каталогу serial/anime/mult требуется флаг new.
+            if (section == CatalogSection.CATALOG) addQueryParameter("new", null)
             if (p.genres.isNotEmpty()) addQueryParameter("genres", p.genres)
             addQueryParameter("kp_from", kp(p.kpFrom))
             addQueryParameter("kp_to", kp(p.kpTo))
             if (p.quality.isNotEmpty()) addQueryParameter("qualities", p.quality)
-            if (p.sorting.isNotEmpty()) addQueryParameter("sorting", p.sorting)
+            if (sorting.isNotEmpty()) addQueryParameter("sorting", sorting)
             if (p.yearFrom > 0) addQueryParameter("year_from", p.yearFrom.toString())
             if (p.yearTo > 0) addQueryParameter("year_to", p.yearTo.toString())
         }

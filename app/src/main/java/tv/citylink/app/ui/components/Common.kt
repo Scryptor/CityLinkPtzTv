@@ -79,6 +79,19 @@ fun SkeletonRow(title: String, count: Int = 7, modifier: Modifier = Modifier) {
     }
 }
 
+/** Ошибка следующей страницы оставляет загруженные карточки и фокус на месте. */
+@Composable
+fun PageRetry(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(vertical = 6.dp),
+    ) {
+        FilterChip("Повторить", selected = false, onClick = onRetry)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim, maxLines = 1)
+    }
+}
+
 /** Экран ошибки с «Повторить» — фокус сразу на кнопке. */
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {

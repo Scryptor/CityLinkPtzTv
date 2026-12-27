@@ -3,6 +3,7 @@ package tv.citylink.app.local
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import tv.citylink.app.data.CatalogSection
 
 /** Сайт-источник ↔ тип контента (зеркало models.SourceSite / ContentType). */
 enum class Site(val key: String, val contentType: String) {
@@ -50,7 +51,11 @@ data class SourceVideo(
     val localVotesCount: Int? = null,
     val genresCache: List<SourceGenre> = emptyList(),
     val countriesCache: List<SourceCountry> = emptyList(),
+    val updateTime: SourceTime? = null,
 )
+
+@Serializable
+data class SourceTime(val date: String = "")
 
 @Serializable
 data class SourceGenre(val id: Int = 0, val title: String = "")
@@ -59,7 +64,21 @@ data class SourceGenre(val id: Int = 0, val title: String = "")
 data class SourceCountry(val id: Int = 0, val title: String = "", val code: String = "")
 
 @Serializable
-data class SearchResponse(val videos: List<SourceVideo> = emptyList())
+data class SearchResponse(
+    val videos: List<SourceVideo> = emptyList(),
+    val isLastPage: Boolean? = null,
+    @SerialName("videos_count") val videosCount: Int = 0,
+    val nextPageUrl: String? = null,
+) {
+    fun hasMore(page: Int): Boolean {
+        if (videos.isEmpty()) return false
+        if (isLastPage != null) return !isLastPage
+        return !nextPageUrl.isNullOrBlank() || videosCount > page * PAGE_SIZE
+    }
+}
+
+internal const val PAGE_SIZE = 20
+internal const val FEED_SIZE = 50
 
 @Serializable
 data class CatalogResponse(
@@ -104,6 +123,7 @@ data class CatalogParams(
     val kpTo: Double = 0.0,
     val quality: String = "",
     val sorting: String = "",
+    val section: CatalogSection = CatalogSection.CATALOG,
 )
 
 /** `/uploads/images/{hash}.jpg` → `{hash}.jpg` (scraper.ExtractImageHash). */

@@ -69,8 +69,12 @@ class ContentRepository(
 }
 
 class SearchRepository(private val api: CityLinkApi) {
-    suspend fun search(q: String, type: String): Result<List<ContentDto>> =
-        runCatchingApi { api.search(q, type.ifEmpty { null }).items }
+    suspend fun search(q: String, type: String, pages: Map<String, Int>? = null): Result<SearchPage> =
+        runCatchingApi {
+            val filter = type.ifEmpty { null }
+            if (api is DiscoverySource) api.searchPage(q, filter, pages)
+            else SearchPage(api.search(q, filter).items)
+        }
 }
 
 data class CatalogFilter(
@@ -81,9 +85,11 @@ data class CatalogFilter(
     val yearTo: Int = 0,
     val kpFrom: Double = 0.0,
     val quality: String = "",
+    val section: CatalogSection = CatalogSection.CATALOG,
 ) {
     fun toQuery(page: Int): Map<String, String> = buildMap {
         put("type", type)
+        if (section != CatalogSection.CATALOG) put("section", section.key)
         if (sorting.isNotEmpty()) put("sorting", sorting)
         if (genres.isNotEmpty()) put("genres", genres)
         if (yearFrom > 0) put("yearFrom", yearFrom.toString())
@@ -99,6 +105,17 @@ class CatalogRepository(
     private val api: CityLinkApi,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    val hasSections: Boolean get() = api is DiscoverySource
+    private val genresByType = mutableMapOf<String, List<Pair<Int, String>>>()
+
+    suspend fun genres(type: String): List<Pair<Int, String>> {
+        if (api !is DiscoverySource) return emptyList()
+        synchronized(genresByType) { genresByType[type]?.let { return it } }
+        val choices = runCatchingApi { api.catalogGenres(type) }.getOrNull().orEmpty().map { it.id to it.title }
+        if (choices.isNotEmpty()) synchronized(genresByType) { genresByType[type] = choices }
+        return choices
+    }
+
     private val cache = object : LinkedHashMap<Map<String, String>, Pair<Long, ItemsResponse>>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Map<String, String>, Pair<Long, ItemsResponse>>) = size > 32
     }

@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +62,9 @@ import tv.citylink.app.ui.theme.Palette
 @Composable
 fun HomeScreen(nav: NavHostController) {
     val container = LocalAppContainer.current
-    val vm = viewModel { HomeViewModel(container.watch, container.content) }
+    val vm = viewModel { HomeViewModel(container.watch, container.content, container.catalog) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val picks by vm.picks.collectAsStateWithLifecycle()
     val hero by vm.hero.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     var dismissTarget by remember { mutableStateOf<ContentDto?>(null) }
@@ -89,7 +89,10 @@ fun HomeScreen(nav: NavHostController) {
                         vm.lastFocusKey
                             ?: s.continueItems.firstOrNull()?.let { rowFocusKey("continue", it) }
                             ?: s.updates.firstOrNull()?.let { rowFocusKey("updates", it) }
-                            ?: s.history.firstOrNull()?.let { rowFocusKey("history", it) },
+                            ?: s.history.firstOrNull()?.let { rowFocusKey("history", it) }
+                            ?: HOME_SECTIONS.firstNotNullOfOrNull { section ->
+                                picks[section]?.firstOrNull()?.let { rowFocusKey(section.key, it) }
+                            },
                     )
                 }
                 Column(Modifier.fillMaxSize()) {
@@ -120,6 +123,9 @@ fun HomeScreen(nav: NavHostController) {
                         row("Продолжить просмотр", s.continueItems, "continue", longClick = true)
                         row("Обновления", s.updates, "updates", onNearEnd = vm::loadMoreUpdates)
                         row("Недавно просмотренные", s.history, "history")
+                        for (section in HOME_SECTIONS) {
+                            row(section.label, picks[section].orEmpty(), section.key, onNearEnd = { vm.loadMorePicks(section) })
+                        }
                     }
                 }
             }

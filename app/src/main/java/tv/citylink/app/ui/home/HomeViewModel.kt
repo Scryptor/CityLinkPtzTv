@@ -10,11 +10,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import tv.citylink.app.data.CatalogFilter
+import tv.citylink.app.data.CatalogRepository
+import tv.citylink.app.data.CatalogSection
 import tv.citylink.app.data.ContentRepository
 import tv.citylink.app.data.Result
 import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.getOrNull
+
+internal val HOME_SECTIONS = listOf(CatalogSection.CINEMA, CatalogSection.WEEK)
 
 sealed interface HomeUiState {
     data object Loading : HomeUiState
@@ -30,9 +37,52 @@ sealed interface HomeUiState {
 class HomeViewModel(
     private val watch: WatchRepository,
     private val content: ContentRepository,
+    private val catalog: CatalogRepository? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private val _picks = MutableStateFlow<Map<CatalogSection, List<ContentDto>>>(emptyMap())
+    val picks = _picks.asStateFlow()
+
+    private val nextPickPage = mutableMapOf<CatalogSection, Int>()
+    private val pendingPicks = mutableSetOf<CatalogSection>()
+
+    fun loadMorePicks(section: CatalogSection) {
+        requestPicks(section, nextPickPage[section] ?: return)
+    }
+
+    private fun requestPicks(section: CatalogSection, page: Int) {
+        val repo = catalog ?: return
+        if (!pendingPicks.add(section)) return
+        viewModelScope.launch {
+            try {
+                val batch = repo.page(CatalogFilter(section = section), page).getOrNull() ?: return@launch
+                val previous = _picks.value[section].orEmpty()
+                if (page == 1 && batch.items == previous.take(batch.items.size)) return@launch
+                val prefix = if (page == 1) emptyList() else previous
+                val items = (prefix + batch.items).distinctBy { it.sourceSite to it.sourceId }
+                if (batch.isLastPage || items.size == prefix.size) nextPickPage.remove(section)
+                else nextPickPage[section] = page + 1
+                if (items.isEmpty()) return@launch
+                _picks.update { it + (section to items) }
+                if (_state.value is HomeUiState.Empty || _state.value is HomeUiState.Error) {
+                    _state.value = HomeUiState.Ready(emptyList(), emptyList(), emptyList())
+                    _hero.value = batch.items.first()
+                }
+            } finally {
+                pendingPicks.remove(section)
+            }
+        }
+    }
+
+    private fun loadPicks() {
+        if (catalog?.hasSections != true) return
+        for (section in HOME_SECTIONS) {
+            // Не переставляем карточки под пультом, пока пользователь листает эту подборку.
+            if (lastFocusKey?.startsWith("${section.key}/") != true) requestPicks(section, 1)
+        }
+    }
 
     private val focused = MutableStateFlow<ContentDto?>(null)
     private val _hero = MutableStateFlow<ContentDto?>(null)
@@ -47,6 +97,7 @@ class HomeViewModel(
     var lastFocusKey: String? = null
 
     private var stale = false
+    private val feedLock = Mutex()
     private var updatesPage = 1
     private var updatesEnd = false
     private var loadingMore = false
@@ -57,9 +108,13 @@ class HomeViewModel(
         @OptIn(FlowPreview::class)
         viewModelScope.launch { focused.debounce(300).collect { if (it != null) _hero.value = it } }
         load()
+        loadPicks()
     }
 
-    fun retry() = load()
+    fun retry() {
+        load()
+        loadPicks()
+    }
 
     private fun load() {
         _state.value = HomeUiState.Loading
@@ -70,7 +125,7 @@ class HomeViewModel(
             val u = async { content.updates(1) }
             val h = async { watch.history() }
             val results = listOf(c.await(), u.await(), h.await())
-            if (results.all { it is Result.Err }) {
+            if (results.all { it is Result.Err } && _picks.value.isEmpty()) {
                 _state.value = HomeUiState.Error((results.first() as Result.Err).message)
                 return@launch
             }
@@ -79,10 +134,13 @@ class HomeViewModel(
                 updates = results[1].getOrNull().orEmpty(),
                 history = results[2].getOrNull().orEmpty(),
             )
-            _state.value = if (ready.continueItems.isEmpty() && ready.updates.isEmpty() && ready.history.isEmpty()) {
+            _state.value = if (ready.continueItems.isEmpty() && ready.updates.isEmpty() && ready.history.isEmpty() && _picks.value.isEmpty()) {
                 HomeUiState.Empty
             } else ready
-            if (_hero.value == null) _hero.value = (ready.continueItems + ready.updates).firstOrNull()
+            if (_hero.value == null) {
+                _hero.value = ready.continueItems.firstOrNull() ?: ready.updates.firstOrNull()
+                    ?: ready.history.firstOrNull() ?: HOME_SECTIONS.firstNotNullOfOrNull { _picks.value[it]?.firstOrNull() }
+            }
         }
     }
 
@@ -101,31 +159,31 @@ class HomeViewModel(
         }
     }
 
-    /**
-     * Фоновая синхронизация закончила порцию. Пустой/ошибочный экран — загрузить заново;
-     * готовый — подмешать свежие «Обновления» в начало, не теряя догруженные страницы и фокус.
-     */
+    /** Синхронизация закончила порцию. Сохраняем глубину прокрутки при смене ленты. */
     private fun onDataChanged() {
+        loadPicks()
         when (_state.value) {
             HomeUiState.Loading -> Unit
             HomeUiState.Empty, is HomeUiState.Error -> load()
             is HomeUiState.Ready -> viewModelScope.launch {
                 val c = async { watch.continueWatching() }
-                val u = async { content.updates(1) }
                 val h = async { watch.history() }
+                feedLock.withLock {
+                    val local = catalog?.hasSections == true
+                    val pages = if (local) updatesPage else 1
+                    val fresh = (1..pages).flatMap { content.updates(it).getOrNull() ?: return@withLock }
+                    updatesEnd = false
+                    _state.update { state ->
+                        if (state !is HomeUiState.Ready) return@update state
+                        // На сервере читаем только первую страницу. Локально заменяем все открытые.
+                        val items = if (local) fresh else fresh + state.updates
+                        state.copy(updates = items.distinctBy { it.id })
+                    }
+                }
                 val cont = c.await().getOrNull()
-                val fresh = u.await().getOrNull()
                 val hist = h.await().getOrNull()
                 _state.update { s ->
-                    if (s !is HomeUiState.Ready) s
-                    else s.copy(
-                        continueItems = cont ?: s.continueItems,
-                        updates = fresh?.let { f ->
-                            val ids = f.mapTo(HashSet()) { it.id }
-                            f + s.updates.filterNot { it.id in ids }
-                        } ?: s.updates,
-                        history = hist ?: s.history,
-                    )
+                    if (s is HomeUiState.Ready) s.copy(continueItems = cont ?: s.continueItems, history = hist ?: s.history) else s
                 }
             }
         }
@@ -140,17 +198,20 @@ class HomeViewModel(
         if (loadingMore || updatesEnd || _state.value !is HomeUiState.Ready) return
         loadingMore = true
         viewModelScope.launch {
-            when (val r = content.updates(updatesPage + 1)) {
-                is Result.Ok -> {
-                    if (r.value.isEmpty()) updatesEnd = true
-                    else {
+            try {
+                feedLock.withLock {
+                    val items = content.updates(updatesPage + 1).getOrNull() ?: return@withLock
+                    updatesEnd = items.isEmpty()
+                    if (!updatesEnd) {
                         updatesPage++
-                        _state.update { s -> if (s is HomeUiState.Ready) s.copy(updates = s.updates + r.value) else s }
+                        _state.update { s ->
+                            if (s is HomeUiState.Ready) s.copy(updates = (s.updates + items).distinctBy { it.id }) else s
+                        }
                     }
                 }
-                is Result.Err -> Unit
+            } finally {
+                loadingMore = false
             }
-            loadingMore = false
         }
     }
 

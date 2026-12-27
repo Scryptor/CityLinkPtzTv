@@ -114,6 +114,22 @@ internal object Schema {
             "ALTER TABLE content ADD COLUMN comments_count INTEGER",
             "ALTER TABLE content ADD COLUMN likes_count INTEGER",
         ),
+        // Позиция в ленте независима от времени синхронизации файлов и от просмотров.
+        listOf(
+            """CREATE TABLE IF NOT EXISTS update_feed (
+                   content_id INTEGER PRIMARY KEY REFERENCES content(id) ON DELETE CASCADE,
+                   changed_at TEXT NOT NULL,
+                   position INTEGER NOT NULL
+               )""",
+            // В старой базе время обновления файла задавало порядок ленты. Сохраняем
+            // его до первой удачной синхронизации каждого из четырёх разделов.
+            """INSERT OR IGNORE INTO update_feed (content_id, changed_at, position)
+               SELECT id, '', position FROM (
+                   SELECT id, ROW_NUMBER() OVER (ORDER BY updated_at DESC, id DESC) AS position,
+                          ROW_NUMBER() OVER (PARTITION BY source_site ORDER BY updated_at DESC, id DESC) AS site_position
+                   FROM content
+               ) WHERE site_position <= $FEED_SIZE""",
+        ),
     )
 
     val version: Int get() = migrations.size
