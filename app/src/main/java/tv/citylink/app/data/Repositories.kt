@@ -89,7 +89,12 @@ data class CatalogFilter(
     val country: Int = 0,
     val kpTo: Double = 0.0,
     val ascending: Boolean = false,
+    // У провайдера есть только включение. Исключения не меняют запрос и ключ кеша исходной страницы.
+    val excludedGenres: Set<Int> = emptySet(),
 ) {
+    val includedGenres = genres.split(',').mapNotNull(String::toIntOrNull)
+    val hasGenreFilter get() = includedGenres.isNotEmpty() || excludedGenres.isNotEmpty()
+
     fun toQuery(page: Int): Map<String, String> = buildMap {
         put("type", type)
         if (section != CatalogSection.CATALOG) {
@@ -129,11 +134,22 @@ class CatalogRepository(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Map<String, String>, Pair<Long, ItemsResponse>>) = size > 32
     }
 
+    private fun cached(key: Map<String, String>): ItemsResponse? = synchronized(cache) {
+        cache[key]?.takeIf { (at, _) -> now() - at < TTL_MS }?.second
+    }
+
+    // Перед исключением жанр был включён. Его пересечение с остальными условиями
+    // часто уже есть в кеше. Для нескольких исключений суммы пересекались бы.
+    internal fun cachedExcludedCount(filter: CatalogFilter): Int? {
+        val id = filter.excludedGenres.singleOrNull() ?: return null
+        val required = (filter.includedGenres + id).sorted().joinToString(",")
+        val first = cached(filter.copy(genres = required).toQuery(1)) ?: return null
+        return first.total.takeIf { it > 0 } ?: first.items.size.takeIf { first.isLastPage }
+    }
+
     suspend fun page(filter: CatalogFilter, page: Int): Result<ItemsResponse> {
         val key = filter.toQuery(page)
-        synchronized(cache) {
-            cache[key]?.let { (at, resp) -> if (now() - at < TTL_MS) return Result.Ok(resp) }
-        }
+        cached(key)?.let { return Result.Ok(it) }
         val r = runCatchingApi { api.catalog(key) }
         if (r is Result.Ok) synchronized(cache) { cache[key] = now() to r.value }
         return r

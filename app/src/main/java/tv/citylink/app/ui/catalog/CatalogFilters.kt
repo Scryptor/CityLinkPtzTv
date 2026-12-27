@@ -47,6 +47,39 @@ internal fun String.toggleId(id: String): String {
     return ids.sortedBy { it.toInt() }.joinToString(",")
 }
 
+internal enum class GenreMode(val description: String) {
+    ANY("Неважно"), INCLUDE("Включено"), EXCLUDE("Исключено"),
+}
+
+internal fun CatalogFilter.genreMode(id: Int) = when (id) {
+    in excludedGenres -> GenreMode.EXCLUDE
+    in includedGenres -> GenreMode.INCLUDE
+    else -> GenreMode.ANY
+}
+
+internal fun CatalogFilter.cycleGenre(id: Int): CatalogFilter = when (genreMode(id)) {
+    GenreMode.ANY -> copy(genres = genres.toggleId(id.toString()))
+    GenreMode.INCLUDE -> copy(genres = genres.toggleId(id.toString()), excludedGenres = excludedGenres + id)
+    GenreMode.EXCLUDE -> copy(excludedGenres = excludedGenres - id)
+}
+
+internal fun CatalogFilter.clearGenres() = copy(genres = "", excludedGenres = emptySet())
+
+internal fun CatalogFilter.genreSummary(choices: List<Pair<Int, String>>): String {
+    if (!hasGenreFilter) return "Все"
+    val required = choices.filter { it.first in includedGenres }.map { it.second }
+    val hidden = choices.filter { it.first in excludedGenres }.map { it.second }
+    if (excludedGenres.isEmpty()) {
+        return if (required.size == includedGenres.size && required.size <= 2) required.joinToString(", ")
+        else "Выбрано ${includedGenres.size}"
+    }
+    val labels = required.map { "+$it" } + hidden.map { "−$it" }
+    val text = labels.joinToString("  ")
+    if (labels.size == includedGenres.size + excludedGenres.size && labels.size <= 2 && text.length <= 20) return text
+    return if (includedGenres.isEmpty()) "Исключено ${excludedGenres.size}"
+    else "+${includedGenres.size}  −${excludedGenres.size}"
+}
+
 internal fun CatalogFilter.orderLabel(): String {
     val criterion = CatalogFilters.SORTS.firstOrNull { it.first == sorting }?.second ?: "По дате добавления"
     return criterion + if (ascending) " ↑" else " ↓"

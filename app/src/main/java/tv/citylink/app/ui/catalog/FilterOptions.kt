@@ -16,11 +16,22 @@ internal fun FilterOptions(
     height: Dp,
     back: () -> Unit,
 ) {
+    if (field == Field.GENRES) {
+        val initial = remember { genres.firstOrNull { filter.genreMode(it.first) != GenreMode.ANY }?.first }
+        FilterRow("Все жанры", height, initial == null, checked = !filter.hasGenreFilter) {
+            vm.update { it.clearGenres() }
+        }
+        for ((id, title) in genres) key(id) {
+            FilterRow(title, height, initial == id, genre = filter.genreMode(id)) {
+                vm.update { it.cycleGenre(id) }
+            }
+        }
+        return
+    }
     val options = when (field) {
         Field.TYPE -> CatalogFilters.TYPES
         Field.SECTION -> CatalogSection.entries.filter { it.supports(filter.type) }.map { it.key to it.label }
         Field.COUNTRY -> listOf("0" to "Любая") + CatalogFilters.COUNTRIES.map { it.first.toString() to it.second }
-        Field.GENRES -> listOf("" to "Все жанры") + genres.map { it.first.toString() to it.second }
         Field.QUALITY -> listOf("" to "Любое") + CatalogFilters.QUALITIES.filter { vm.hasSections || it.first != "5" }
         Field.SORT -> CatalogFilters.SORTS.filter { vm.hasSections || it.first != "like" }
         else -> return
@@ -29,7 +40,6 @@ internal fun FilterOptions(
         Field.TYPE -> filter.type
         Field.SECTION -> filter.section.key
         Field.COUNTRY -> filter.country.toString()
-        Field.GENRES -> filter.genres
         Field.QUALITY -> filter.quality
         Field.SORT -> filter.sorting
         else -> return
@@ -42,7 +52,6 @@ internal fun FilterOptions(
                     Field.TYPE -> vm.update { it.copy(type = id) }
                     Field.SECTION -> vm.selectSection(CatalogSection.entries.first { it.key == id })
                     Field.COUNTRY -> vm.update { it.copy(country = id.toInt()) }
-                    Field.GENRES -> vm.update { it.copy(genres = if (id.isEmpty()) "" else it.genres.toggleId(id)) }
                     Field.QUALITY -> vm.update { it.copy(quality = if (id.isEmpty()) "" else it.quality.toggleId(id)) }
                     Field.SORT -> vm.update { it.copy(sorting = id) }
                     else -> Unit

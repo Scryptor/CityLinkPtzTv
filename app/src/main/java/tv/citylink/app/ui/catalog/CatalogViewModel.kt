@@ -30,7 +30,7 @@ data class CatalogUiState(
 
 /** Количество условий отбора, независимо от типа, подборки и порядка. */
 fun CatalogFilter.activeCount(): Int = listOf(
-    genres.isNotEmpty(), country != 0, yearFrom > 0 || yearTo > 0, kpFrom > 0 || kpTo > 0, quality.isNotEmpty(),
+    hasGenreFilter, country != 0, yearFrom > 0 || yearTo > 0, kpFrom > 0 || kpTo > 0, quality.isNotEmpty(),
 ).count { it }
 
 class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
@@ -41,6 +41,8 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
 
     var lastFocusKey: String? = null
     private var page = 0
+    // Учитываем и скрытые фильмы, чтобы отличить отфильтрованную страницу от повтора.
+    private val seenKeys = mutableSetOf<String>()
     private var job: Job? = null
     private var genreJob: Job? = null
     val hasSections: Boolean get() = repo.hasSections
@@ -54,7 +56,9 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
         if (!f.section.supports(f.type)) f = f.copy(section = CatalogSection.CATALOG)
         if (f == old) return
         if (old.type != f.type) {
-            if (hasSections && f.genres == old.genres) f = f.copy(genres = "")
+            if (hasSections && f.genres == old.genres && f.excludedGenres == old.excludedGenres) {
+                f = f.clearGenres()
+            }
             genreJob?.cancel()
             _state.update { it.copy(genres = CatalogFilters.GENRES) }
         }
@@ -80,7 +84,6 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
     }
 
     fun retry() {
-        if (_state.value.items.isEmpty()) return reload()
         _state.update { it.copy(error = null) }
         loadMore()
     }
@@ -88,6 +91,7 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
     private fun reload() {
         job?.cancel()
         page = 0
+        seenKeys.clear()
         _state.update {
             it.copy(items = emptyList(), loading = true, total = null, error = null,
                 endReached = false, activeCount = _filter.value.activeCount())
@@ -104,21 +108,35 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
 
     private suspend fun loadNext() {
         val f = _filter.value
-        val r = repo.page(f, page + 1)
-        currentCoroutineContext().ensureActive()
-        when (r) {
-            is Result.Ok -> {
-                page++
-                val end = r.value.isLastPage || r.value.items.isEmpty()
-                _state.update { state ->
-                    val items = (state.items + r.value.items).distinctBy { it.cardKey() }
-                    val total = r.value.total.takeIf { it > 0 } ?: state.total ?: items.size.takeIf { end }
-                    state.copy(items = items, total = total, loading = false,
-                        endReached = end || items.size == state.items.size || (total != null && items.size >= total))
+        val target = _state.value.items.size + PAGE_SIZE
+        do {
+            val result = repo.page(f, page + 1)
+            currentCoroutineContext().ensureActive()
+            val source = when (result) {
+                is Result.Ok -> result.value
+                is Result.Err -> {
+                    _state.update { it.copy(loading = false, error = result.message) }
+                    return
                 }
             }
-            is Result.Err -> _state.update { it.copy(loading = false, error = r.message) }
-        }
+            page++
+            val fresh = source.items.filter { seenKeys.add(it.cardKey()) }
+            val visible = if (f.excludedGenres.isEmpty()) fresh else fresh.filter { item ->
+                item.genres.none { it.id in f.excludedGenres }
+            }
+            val items = _state.value.items + visible
+            val end = source.isLastPage || fresh.isEmpty() ||
+                (source.pages > 0 && page >= source.pages) || (source.total > 0 && seenKeys.size >= source.total)
+            // Сразу показываем найденное. При исключениях порция может занять несколько страниц источника.
+            val refill = !end && f.excludedGenres.isNotEmpty() && items.size < target
+            val total = when {
+                f.excludedGenres.isEmpty() -> source.total.takeIf { it > 0 } ?: _state.value.total ?: items.size.takeIf { end }
+                end -> items.size
+                else -> (_state.value.total ?: repo.cachedExcludedCount(f)?.let { source.total - it })
+                    ?.takeIf { it >= items.size && source.total > 0 }
+            }
+            _state.update { it.copy(items = items, total = total, loading = refill, endReached = end) }
+        } while (refill)
     }
 
     fun togglePanel() {
@@ -126,4 +144,6 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
         if (_state.value.panelOpen) loadGenres(_filter.value.type)
     }
     fun closePanel() = _state.update { it.copy(panelOpen = false) }
+
+    private companion object { const val PAGE_SIZE = 20 }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +65,7 @@ import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
 
 internal val FilterGreen = Color(0xFF77DB83)
+private val FilterRed = Color(0xFFFF8985)
 internal val FilterDim = Color(0xFFB9BBC4)
 private val RuleColor = Color(0xFF34353B)
 
@@ -119,6 +123,9 @@ internal fun CatalogPanel(
                     fontWeight = FontWeight.Bold, fontSize = if (field == null) 32.sp else 24.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val count = state.total?.let { countLabel(it, filter.type) }
+                    ?: if (filter.excludedGenres.isNotEmpty() && state.items.isNotEmpty()) {
+                        "Загружено ${state.items.size}"
+                    } else null
                 if (count != null || state.loading) {
                     Text(count ?: "…", color = FilterGreen, fontSize = 19.sp, fontWeight = FontWeight.Medium)
                 }
@@ -158,13 +165,23 @@ internal fun CatalogPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val font = if (width < 460.dp) 14.sp else 16.sp
+                if (field == Field.GENRES) {
+                    Text("ОК", color = Palette.Text, fontSize = font, fontWeight = FontWeight.Bold)
+                    Text("✓ Включить", color = FilterGreen, fontSize = font)
+                    Text("→", color = FilterDim, fontSize = font)
+                    Text("− Исключить", color = FilterRed, fontSize = font)
+                    Text("→", color = FilterDim, fontSize = font)
+                    Text("Снять", color = FilterDim, fontSize = font)
+                    return@Row
+                }
                 val hints = when {
                     field == null -> listOf("↑↓  Выбрать", "ОК  Изменить", "←  В каталог")
                     field.range -> listOf("← →  Поле", "↑↓  Значение", "ОК  Готово")
                     field.multiple -> listOf("↑↓  Выбрать", "ОК  Отметить", "←  Готово")
                     else -> listOf("↑↓  Выбрать", "ОК  Принять", "←  Назад")
                 }
-                hints.forEach { Text(it, color = FilterDim, fontSize = if (width < 460.dp) 14.sp else 16.sp) }
+                hints.forEach { Text(it, color = FilterDim, fontSize = font) }
             }
         }
     }
@@ -182,6 +199,7 @@ internal fun FilterRow(
     initial: Boolean,
     value: String? = null,
     checked: Boolean = false,
+    genre: GenreMode? = null,
     active: Boolean = false,
     reset: Boolean = false,
     onFocus: () -> Unit = {},
@@ -190,7 +208,12 @@ internal fun FilterRow(
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (initial) requester.requestFocusWhenReady() }
-    val ink = if (focused) Color.White else if (checked) FilterGreen else Palette.Text
+    val ink = when {
+        focused -> Color.White
+        genre == GenreMode.EXCLUDE -> FilterRed
+        genre == GenreMode.INCLUDE || checked -> FilterGreen
+        else -> Palette.Text
+    }
     Row(
         Modifier.fillMaxWidth().height(height).padding(vertical = 2.dp)
             .focusRequester(requester)
@@ -205,6 +228,7 @@ internal fun FilterRow(
                 true
             }
             .then(if (focused) Modifier.filterFocus() else Modifier)
+            .semantics { if (genre != null) stateDescription = genre.description }
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -224,8 +248,10 @@ internal fun FilterRow(
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(10.dp))
             Icon(Icons.Default.ChevronRight, null, Modifier.size(22.dp), tint = if (focused) ink else FilterDim)
-        } else if (checked) {
-            Icon(Icons.Default.Check, null, Modifier.size(23.dp), tint = ink)
+        } else if (genre == GenreMode.EXCLUDE) {
+            Icon(Icons.Default.Remove, null, Modifier.size(26.dp), tint = FilterRed)
+        } else if (genre == GenreMode.INCLUDE || checked) {
+            Icon(Icons.Default.Check, null, Modifier.size(23.dp), tint = if (genre != null) FilterGreen else ink)
         }
     }
 }
@@ -236,7 +262,7 @@ internal fun Modifier.filterFocus(): Modifier {
 }
 
 private fun CatalogFilter.isFiltered(field: Field) = when (field) {
-    Field.GENRES -> genres.isNotEmpty()
+    Field.GENRES -> hasGenreFilter
     Field.COUNTRY -> country != 0
     Field.QUALITY -> quality.isNotEmpty()
     Field.YEAR, Field.RATING -> bounds(field) != Bounds()
@@ -247,15 +273,7 @@ private fun CatalogFilter.isFiltered(field: Field) = when (field) {
 private fun CatalogFilter.summary(field: Field, choices: List<Pair<Int, String>>): String? = when (field) {
     Field.TYPE -> CatalogFilters.TYPES.first { it.first == type }.second
     Field.SECTION -> section.label
-    Field.GENRES -> {
-        val ids = genres.split(',').mapNotNull(String::toIntOrNull)
-        val titles = choices.filter { it.first in ids }.map { it.second }
-        when {
-            ids.isEmpty() -> "Все"
-            ids.size > 2 || titles.size != ids.size -> "Выбрано: ${ids.size}"
-            else -> titles.joinToString(", ")
-        }
-    }
+    Field.GENRES -> genreSummary(choices)
     Field.COUNTRY -> CatalogFilters.COUNTRIES.find { it.first == country }?.second ?: "Любая"
     Field.YEAR, Field.RATING -> bounds(field).label
     Field.QUALITY -> CatalogFilters.QUALITIES.filter { it.first in quality.split(',') }
