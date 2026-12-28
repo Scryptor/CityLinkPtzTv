@@ -4,13 +4,13 @@ import android.content.Context
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.citylink.app.data.ListDocuments
 import tv.citylink.app.data.ListReceiver
 import tv.citylink.app.data.MAX_LIST_BYTES
 import tv.citylink.app.data.MAX_LIST_TEXT
-import java.nio.ByteBuffer
 
 internal class LocalListDocuments(private val context: Context) : ListDocuments {
     override fun receiver(): ListReceiver = ListTransfer()

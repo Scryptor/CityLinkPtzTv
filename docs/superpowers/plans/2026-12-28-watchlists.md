@@ -63,6 +63,6 @@
 **Files:** app/src/main/java/tv/citylink/app/ui/{nav/,detail/,player/,films/NextFilmDialog.kt}, app/src/test/java/tv/citylink/app/ui/{detail/,player/}, README.md, gradle.properties.
 **Interfaces:** Номер сезона ограничивает выбор серии в обоих экранах. Контекст списка имеет приоритет над продолжением киноцикла.
 
-- [ ] Добавить падающие тесты неверного сезона и перехода после окончания пункта в DetailViewModelTest и PlayerViewModelTest.
-- [ ] Реализовать поведение карточки и плеера. Проверить конец списка и запуск вне списка.
-- [ ] Прогнать :app:testStandaloneDebugUnitTest :app:testServerDebugUnitTest и тесты эмулятора. Проверить обновление и импорт. Описать использование и собрать подписанный APK. Зафиксировать изменения.
+- [x] Добавить падающие тесты неверного сезона и перехода после окончания пункта в DetailViewModelTest и PlayerViewModelTest.
+- [x] Реализовать поведение карточки и плеера. Проверить конец списка и запуск вне списка.
+- [x] Прогнать :app:testStandaloneDebugUnitTest :app:testServerDebugUnitTest и тесты эмулятора. Проверить обновление и импорт. Описать использование и собрать подписанный APK. Зафиксировать изменения.

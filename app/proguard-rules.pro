@@ -20,3 +20,6 @@
 
 # LibVLC calls Java bindings by name from its native JNI library.
 -keep class org.videolan.libvlc.** { *; }
+
+# PDFTextStripper only reads text. PDFBox optionally renders JPEG 2000 via this decoder.
+-dontwarn com.gemalto.jp2.JP2Decoder

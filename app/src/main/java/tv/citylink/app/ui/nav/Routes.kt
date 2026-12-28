@@ -25,5 +25,5 @@ data class Detail(
     val playListItem: Boolean = false,
 )
 
-@Serializable data class Player(val contentId: Int, val episodeId: Int)
+@Serializable data class Player(val contentId: Int, val episodeId: Int, val listEntryId: Int = 0)
 @Serializable data class TvWatch(val category: String, val url: String)

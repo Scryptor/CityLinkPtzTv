@@ -25,6 +25,7 @@ import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.data.api.dto.WatchProgressDto
 import tv.citylink.app.data.api.fixture
+import tv.citylink.app.testutil.TestListPlayback
 import tv.citylink.app.testutil.FakeApi
 import tv.citylink.app.testutil.MainDispatcherRule
 import tv.citylink.app.ui.nav.Detail
@@ -48,7 +49,7 @@ class DetailViewModelTest {
     private lateinit var watch: WatchRepository
     private lateinit var settings: SettingsStore
 
-    private fun vm(route: Detail = Detail(id = 7)): DetailViewModel {
+    private fun vm(route: Detail = Detail(id = 7), lists: TestListPlayback? = null): DetailViewModel {
         val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(main.dispatcher + SupervisorJob())) {
             tmp.newFile("s.preferences_pb").also { it.delete() }
         }
@@ -56,8 +57,30 @@ class DetailViewModelTest {
         settings = SettingsStore(store, CoroutineScope(main.dispatcher + SupervisorJob()))
         return DetailViewModel(
             route, ContentRepository(api), LibraryRepository(api), watch, SkipRepository(api),
-            settings, pending,
+            settings, pending, lists,
         )
+    }
+
+    @Test fun watchListSelectsSeasonTwoInsteadOfLatestProgressInSeasonOne() = runTest(main.dispatcher) {
+        val c = series(listOf(ep(1,1,1)),listOf(ep(2,2,1,pos=150,dur=1200), ep(3,2,2)),
+            wp=WatchProgressDto(episodeId=1,positionSec=55)).copy(sourceSite="serial",sourceId=35212)
+        val lists = TestListPlayback(c, 2)
+        val vm = vm(Detail(listEntryId=42),lists)
+        advanceUntilIdle()
+        assertEquals(2,vm.state.value.playTarget?.id)
+        assertEquals("Продолжить S2E1 (2:30)", vm.state.value.playLabel)
+        assertEquals(listOf(2),vm.state.value.content?.seasons?.map { it.seasonNum })
+        assertEquals(87,vm.state.value.step?.next?.id)
+        assertNull(lists.started)
+        assertTrue(settings.searchHistory.entries.first().isEmpty())
+    }
+
+    @Test fun missingListedSeasonNeverFallsBackToFirst() = runTest(main.dispatcher) {
+        val c = series(listOf(ep(1,1,1))).copy(sourceSite="serial",sourceId=35212)
+        val vm = vm(Detail(listEntryId=42,playListItem=true),TestListPlayback(c,2))
+        advanceUntilIdle()
+        assertNull(vm.state.value.playTarget)
+        assertTrue(!vm.state.value.error.isNullOrBlank())
     }
 
     @Test fun remembersSearchOnlyAfterSuccessfulResolveEvenWithoutPlayback() = runTest(main.dispatcher) {

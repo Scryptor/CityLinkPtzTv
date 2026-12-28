@@ -1,6 +1,7 @@
 package tv.citylink.app.data
 
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.api.dto.WatchProgressDto
 
 /** Каталожная ссылка. Год сериала и год отдельного сезона могут отличаться. */
 data class ListTitle(
@@ -19,7 +20,7 @@ data class ListTitle(
     fun matches(card: ContentDto): Boolean {
         if (card.sourceSite != site || card.sourceId <= 0) return false
         if (year > 0 && card.year > 0 && year != card.year) return false
-        if (kp.isNotBlank() && card.ratingKpId.isNotBlank()) return kp == card.ratingKpId
+        if (kp.isNotBlank() && (card.ratingKpId.toIntOrNull() ?: 0) > 0) return kp == card.ratingKpId
         return sourceId == card.sourceId && filmName(title) == filmName(card.title)
     }
 }
@@ -29,7 +30,7 @@ fun ContentDto.listTitle(season: Int? = null) = ListTitle(sourceSite, sourceId, 
 
 fun FilmOrder.listTitles() = movies.map { ListTitle("video", it.sourceId, it.title, it.year, it.kp.toString()) }
 
-data class WatchEntry(val id: Int, val item: ListTitle, val done: Boolean)
+data class WatchEntry(val id: Int, val item: ListTitle, val done: Boolean, val imageHash: String = "")
 
 data class WatchList(val id: Int, val name: String, val entries: List<WatchEntry>, val lastId: Int? = null) {
     val completed get() = entries.count { it.done }
@@ -45,7 +46,42 @@ data class WatchList(val id: Int, val name: String, val entries: List<WatchEntry
     }
 }
 
-interface WatchLists {
+data class WatchStep(
+    val name: String,
+    val number: Int,
+    val total: Int,
+    val current: WatchEntry,
+    val next: WatchEntry?,
+) {
+    /** Ограничиваем сам набор серий, включая автопереход, голос и панель плеера. */
+    fun scope(card: ContentDto): ContentDto? {
+        if (!current.item.matches(card)) return null
+        val season = current.item.season ?: return card
+        val selected = card.seasons.firstOrNull { it.seasonNum == season && it.episodes.isNotEmpty() } ?: return null
+        val progress = card.watchProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
+            ?: selected.episodes.firstOrNull { it.positionSec > 0 }?.let {
+                WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec, seasonNum = season, episodeNum = it.episodeNum)
+            }
+        return card.copy(seasons = listOf(selected), watchProgress = progress)
+    }
+}
+
+interface ListPlayback {
+    suspend fun step(entryId: Int): WatchStep?
+    suspend fun start(entryId: Int)
+    suspend fun finish(entryId: Int)
+    suspend fun open(item: ListTitle): ContentDto?
+}
+
+interface WatchLists : ListPlayback {
+    override suspend fun step(entryId: Int): WatchStep? {
+        for (list in lists()) {
+            val index = list.entries.indexOfFirst { it.id == entryId }
+            if (index >= 0) return WatchStep(list.name, index + 1, list.entries.size, list.entries[index], list.next(entryId))
+        }
+        return null
+    }
+
     suspend fun lists(): List<WatchList>
     suspend fun create(name: String, titles: List<ListTitle> = emptyList()): Int
     suspend fun rename(id: Int, name: String)
@@ -55,11 +91,7 @@ interface WatchLists {
     suspend fun move(entryId: Int, to: Int)
     suspend fun note(entryId: Int, text: String)
     suspend fun setWatched(entryId: Int, done: Boolean)
-    suspend fun start(entryId: Int)
-    suspend fun open(item: ListTitle): ContentDto?
     suspend fun lookup(row: ImportRow): ListTitle?
     suspend fun search(query: String): List<ContentDto>
     suspend fun seasons(card: ContentDto): List<Int>
 }
-
-suspend fun WatchLists.containing(entryId: Int) = lists().firstOrNull { list -> list.entries.any { it.id == entryId } }

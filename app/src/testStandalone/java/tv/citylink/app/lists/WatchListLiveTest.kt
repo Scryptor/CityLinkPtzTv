@@ -1,12 +1,12 @@
 package tv.citylink.app.lists
 
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import tv.citylink.app.local.*
-import java.util.concurrent.TimeUnit
 
 /** Полный путь от начальной базы до карточки с файлами. Без плеера, ключей и данных пользователя. */
 class WatchListLiveTest {

@@ -2,10 +2,10 @@ package tv.citylink.app.lists
 
 import tv.citylink.app.data.ImportRow
 import tv.citylink.app.data.ListTitle
-import tv.citylink.app.data.filmName
 import tv.citylink.app.data.WatchLists
 import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.filmName
 import tv.citylink.app.data.getOrNull
 import tv.citylink.app.data.runCatchingApi
 import tv.citylink.app.local.*
@@ -59,6 +59,8 @@ internal class LocalWatchLists(
         val card = direct?.takeIf { it.sourceId == item.sourceId && it.filesCount > 0 && item.matches(it) }
             ?: catalog.search(site, item.title).videos.map { it.toCard(site) }
                 .singleOrNull { it.filesCount > 0 && item.matches(it) } ?: return null
-        return api.resolve(card).takeIf(::usable)
+        val resolved = api.resolve(card).takeIf(::usable) ?: return null
+        relink(item, resolved)
+        return resolved
     }
 }

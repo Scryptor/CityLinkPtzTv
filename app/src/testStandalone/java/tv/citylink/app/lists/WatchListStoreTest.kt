@@ -94,6 +94,40 @@ class WatchListStoreTest {
         assertNull(list().next(-1))
     }
 
+    @Test fun unmarkThenFinishRestoresAutomaticProgressForOnlyTheReplayedEntry() = runBlocking {
+        val movie = store.lists().single().entries.first()
+        val other = store.create("Пересмотреть", listOf(movie.item))
+        db.write {
+            val id = upsertCard(Site.VIDEO, ContentDto(sourceId = movie.item.sourceId, title = movie.item.title,
+                ratingKpId = movie.item.kp, year = movie.item.year), 1)
+            exec("INSERT INTO user_library(content_id,status,manual,added_at,updated_at) VALUES(?, 'completed', 1, 1, 1)", id)
+        }
+        val copy = store.lists().first { it.id == other }.entries.single()
+        assertTrue(copy.done)
+        store.setWatched(movie.id, false)
+        store.setWatched(copy.id, false)
+        store.start(copy.id)
+        assertFalse(store.lists().first { it.id == other }.entries.single().done)
+        store.finish(copy.id)
+        assertTrue(store.lists().first { it.id == other }.entries.single().done)
+        assertFalse(store.lists().first().entries.first().done)
+    }
+
+    @Test fun changedCatalogIdFollowsAVerifiedMovieWithoutLosingNotesOrResumePosition() = runBlocking {
+        val entry = store.lists().single().entries[11]
+        val updated = ContentDto(sourceSite = "video", sourceId = 90000, title = entry.item.title,
+            ratingKpId = entry.item.kp, year = entry.item.year, imageHash = "cover")
+        db.write { upsertCard(Site.VIDEO, updated, 1) }
+        store.start(entry.id)
+        store.relink(entry.item, updated.copy(ratingKpId = "99"))
+        assertEquals(entry.item, store.lists().single().resume?.item)
+        store.relink(entry.item, updated)
+        val resume = store.lists().single().resume!!
+        assertEquals(entry.id, resume.id)
+        assertEquals(entry.item.copy(sourceId = updated.sourceId), resume.item)
+        assertEquals("cover", resume.imageHash)
+    }
+
     @Test fun wrongKpOrWrongSourceNeverMatchesAnExistingLink() = runBlocking {
         val item = store.lists().single().entries.first().item
         val card = ContentDto(sourceSite = "video", sourceId = 6311, title = "Первый мститель", ratingKpId = "160946", year = 2011)

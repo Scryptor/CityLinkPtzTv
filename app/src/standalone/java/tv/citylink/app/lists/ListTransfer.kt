@@ -1,11 +1,7 @@
 package tv.citylink.app.lists
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import tv.citylink.app.data.ListReceiver
-import tv.citylink.app.data.MAX_LIST_BYTES
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
 import java.io.IOException
 import java.io.InputStream
 import java.net.Inet4Address
@@ -13,15 +9,23 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketTimeoutException
 import java.security.SecureRandom
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import tv.citylink.app.data.ListReceiver
+import tv.citylink.app.data.MAX_LIST_BYTES
 
 /** Только импорт. Одна передача по одноразовой ссылке, без выдачи данных телевизора. */
 internal class ListTransfer(address: InetAddress = localAddress()) : ListReceiver {
     private val path = "/" + SecureRandom().nextInt(1_000_000_000).toString().padStart(9,'0')
-    private val server = ServerSocket(0, 2, address).apply { soTimeout = 500 }
+    private val server = ServerSocket(0, 2, address)
     private val host = "${address.hostAddress}:${server.localPort}"
     override val url = "http://$host$path"
+    override val qrCode: Array<BooleanArray> by lazy {
+        val bits = Encoder.encode(url, ErrorCorrectionLevel.M).matrix
+        Array(bits.height) { y -> BooleanArray(bits.width) { x -> bits[x, y].toInt() != 0 } }
+    }
     @Volatile private var client: Socket? = null
 
     override fun close() {
@@ -30,17 +34,24 @@ internal class ListTransfer(address: InetAddress = localAddress()) : ListReceive
     }
 
     override suspend fun receive(): ByteArray = withContext(Dispatchers.IO) {
+        // Закрытие окна или таймаут прерывают и accept(), и чтение неполного запроса.
+        suspendCancellableCoroutine { waiting ->
+            waiting.invokeOnCancellation { close() }
+            waiting.resumeWith(runCatching { receiveBlocking() })
+        }
+    }
+
+    private fun receiveBlocking(): ByteArray {
         try {
             while (!server.isClosed) {
-                currentCoroutineContext().ensureActive()
-                val socket = try { server.accept() } catch (_: SocketTimeoutException) { continue }
+                val socket = server.accept()
                 client = socket
                 try {
                     socket.use {
                         if (server.isClosed) throw IOException("Приём завершён")
                         it.soTimeout = 5000
                         if (it.inetAddress.isSiteLocalAddress || it.inetAddress.isLoopbackAddress)
-                            readRequest(it)?.let { bytes -> return@withContext bytes }
+                            readRequest(it)?.let { bytes -> return bytes }
                     }
                 } catch (_: IOException) {
                     // Телефон мог закрыть предварительное подключение, не отправив запрос.
@@ -94,7 +105,9 @@ internal class ListTransfer(address: InetAddress = localAddress()) : ListReceive
 
     private companion object {
         fun localAddress(): InetAddress = NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.toList() }
+            .filter { it.isUp && !it.isLoopback }
+            .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
+            .flatMap { it.inetAddresses.toList() }
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
             ?: throw IOException("Нет подключения к домашней сети")
 

@@ -32,6 +32,7 @@ import tv.citylink.app.player.EngineListener
 import tv.citylink.app.player.EpisodeVoiceState
 import tv.citylink.app.player.EpisodeVoiceStatus
 import tv.citylink.app.player.PlaybackEngine
+import tv.citylink.app.testutil.TestListPlayback
 import tv.citylink.app.testutil.FakeApi
 import tv.citylink.app.testutil.MainDispatcherRule
 
@@ -79,14 +80,56 @@ class PlayerViewModelTest {
     private fun TestScope.vm(
         contentId: Int = 7,
         episodeId: Int = 1,
+        lists: TestListPlayback? = null,
         nextFilm: suspend (ContentDto) -> FilmContinuation? = { null },
     ): PlayerViewModel {
         val vm = PlayerViewModel(
             contentId, episodeId, ContentRepository(api), WatchRepository(api), SkipRepository(api), settings,
-            absolute = { "http://srv" + it }, engine = engine, voice = voice, nextFilm = nextFilm,
+            absolute = { "http://srv" + it }, engine = engine, voice = voice, nextFilm = nextFilm, listEntryId = if (lists != null) 42 else 0, lists = lists,
         )
         runCurrent()
         return vm
+    }
+
+    @Test fun endOfListedSeasonOffersNextListItemNotTheNextSeason() = runTest(main.dispatcher) {
+        val c = SERIES.copy(sourceSite="serial", sourceId=35212, seasons=SERIES.seasons +
+            SeasonDto(id=102,seasonNum=2,episodes=listOf(ep(3,2,1))))
+        api.onContent = { c }
+        val lists = TestListPlayback(c,1)
+        val vm = vm(lists = lists)
+        assertEquals(42, lists.started)
+        engine.listener.onEnded(); runCurrent()
+        assertNull(lists.finished)
+        assertEquals(5,vm.state.value.countdown)
+        vm.onKey(PlayerKey.ENTER,false); runCurrent()
+        assertNull(voice.playback?.next)
+        engine.listener.onEnded(); runCurrent()
+        assertEquals(42, lists.finished)
+        assertEquals(87,vm.state.value.listOffer?.next?.id)
+        assertNull(vm.state.value.countdown)
+        assertEquals(2,engine.loads.size)
+        vm.onKey(PlayerKey.BACK,false); runCurrent()
+        assertTrue(vm.state.value.exit)
+    }
+
+    @Test fun lastItemExitsWithoutOfferingUnrelatedFilmCycle() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite="video", sourceId=8103)
+        api.onContent = { c }
+        val vm = vm(8,5,TestListPlayback(c,null,withNext=false)) { error("Здесь нет продолжения") }
+        engine.listener.onEnded(); runCurrent()
+        assertNull(vm.state.value.listOffer)
+        assertNull(vm.state.value.continuation)
+        assertTrue(vm.state.value.exit)
+    }
+
+    @Test fun listedFilmUsesTheListInsteadOfItsFranchise() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite="video", sourceId=8103)
+        api.onContent = { c }
+        val vm = vm(8,5,TestListPlayback(c,null)) { error("Лишний запрос к киноциклу") }
+        engine.listener.onEnded(); runCurrent()
+        assertEquals("Ванда/Вижн",vm.state.value.listOffer?.next?.item?.title)
+        assertEquals(1,engine.loads.size)
+        assertFalse(vm.state.value.exit)
     }
 
     @Test fun startsFromSavedPositionWithDirectUrl() = runTest(main.dispatcher) {

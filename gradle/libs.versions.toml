@@ -12,6 +12,7 @@ jlayer = "1.0.1"
 libvlc = "3.6.1"
 jsoup = "1.18.3"
 pdfbox = "2.0.27.0"
+zxing = "3.5.3"
 coil = "3.0.4"
 okhttp = "4.12.0"
 retrofit = "2.11.0"
@@ -25,6 +26,7 @@ sqlite = "2.5.0"
 sqliteJdbc = "3.46.1.0"
 
 [libraries]
+zxing = { module = "com.google.zxing:core", version.ref = "zxing" }
 pdfbox = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

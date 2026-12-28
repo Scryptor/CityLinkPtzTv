@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.citylink.app.data.ContentRepository
 import tv.citylink.app.data.LibraryRepository
+import tv.citylink.app.data.ListPlayback
+import tv.citylink.app.data.WatchStep
+import tv.citylink.app.data.runCatchingApi
 import tv.citylink.app.data.ProgressEvent
 import tv.citylink.app.data.Result
 import tv.citylink.app.data.SettingsStore
@@ -27,6 +30,7 @@ data class DetailUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val content: ContentDto? = null,
+    val step: WatchStep? = null,
     val seasonIndex: Int = 0,
     val playTarget: EpisodeDto? = null,
     val playLabel: String = "Смотреть",
@@ -57,6 +61,7 @@ class DetailViewModel(
     private val skip: SkipRepository,
     private val settings: SettingsStore,
     private val pendingResolve: MutableMap<String, ContentDto>,
+    private val lists: ListPlayback? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DetailUiState())
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
@@ -75,7 +80,9 @@ class DetailViewModel(
     private fun load() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            val r = if (route.id > 0) {
+            val r = if (route.listEntryId > 0) {
+                loadListEntry()
+            } else if (route.id > 0) {
                 contentRepo.detail(route.id)
             } else {
                 val key = resolveKey(route.sourceSite, route.sourceId)
@@ -96,6 +103,21 @@ class DetailViewModel(
         }
     }
 
+    private suspend fun loadListEntry(): Result<ContentDto> {
+        val unavailable = Result.Err("Пункт списка сейчас недоступен. Проверьте фильм или сезон в каталоге.")
+        val service = lists ?: return unavailable
+        val result = runCatchingApi {
+            val step = service.step(route.listEntryId) ?: return@runCatchingApi null
+            val content = service.open(step.current.item)?.let(step::scope) ?: return@runCatchingApi null
+            _state.update { it.copy(step = step) }
+            content
+        }
+        return when (result) {
+            is Result.Err -> result
+            is Result.Ok -> result.value?.let { Result.Ok(it) } ?: unavailable
+        }
+    }
+
     private fun observeMono(contentId: Int) {
         monoJob?.cancel()
         monoJob = viewModelScope.launch {
@@ -103,7 +125,9 @@ class DetailViewModel(
         }
     }
 
-    private fun setContent(c: ContentDto, resetSeason: Boolean) {
+    private fun setContent(card: ContentDto, resetSeason: Boolean) {
+        val step = _state.value.step
+        val c = if (step == null) card else step.scope(card) ?: return toast("Выбранный сезон недоступен")
         val target = EpisodeLogic.firstToPlay(c)
         _state.update { s ->
             s.copy(

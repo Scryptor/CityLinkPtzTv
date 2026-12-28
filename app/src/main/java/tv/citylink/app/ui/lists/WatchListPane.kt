@@ -1,44 +1,40 @@
 package tv.citylink.app.ui.lists
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import tv.citylink.app.data.*
-import tv.citylink.app.data.api.dto.ContentDto
-import tv.citylink.app.ui.components.ActionButton
-import tv.citylink.app.ui.components.FilterChip
-import tv.citylink.app.ui.components.onTouchClick
-import tv.citylink.app.ui.components.requestFocusWhenReady
-import tv.citylink.app.ui.theme.Palette
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.tv.material3.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import tv.citylink.app.data.*
+import tv.citylink.app.ui.components.ActionButton
+import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.home.ConfirmDialog
 import tv.citylink.app.ui.theme.Insets
+import tv.citylink.app.ui.theme.Palette
 
 private enum class Edit { CREATE, IMPORT, RENAME, DELETE, ADD, ACTIONS, NOTE, REMOVE }
 
@@ -69,8 +65,9 @@ internal fun WatchListPane(
     LaunchedEffect(message) {
         if (message != null && data != null) { delay(3200); message = null }
     }
-    fun change(target: Int = 0, block: suspend () -> Unit) {
+    fun change(target: Int = 0, added: ListTitle? = null, block: suspend () -> Unit) {
         if (saving) return
+        val listId = active?.id
         saving = true
         edit = null
         movingTo = null
@@ -80,10 +77,15 @@ internal fun WatchListPane(
                 data = service.lists()
             }
             saving = false
-            focus = if (target == -1) last else target
+            val addedId = added?.let { title ->
+                data?.firstOrNull { it.id == listId }?.entries?.firstOrNull { it.item.key == title.key }?.id
+            }
+            last = addedId ?: target
+            focus = last
         }
     }
     fun pick(id: Int) {
+        if (movingTo != null) return
         selected = id
         last = 0
         focus = 0
@@ -130,8 +132,8 @@ internal fun WatchListPane(
                         }
                     }
                 }
-                item { ListChoice("＋ Создать список", Modifier.focusRequester(createFocus)) { edit = Edit.CREATE } }
-                if (documents != null) item { ListChoice("Импорт списка") { edit = Edit.IMPORT } }
+                item { ListChoice("＋ Создать список", Modifier.focusRequester(createFocus)) { if (movingTo == null) edit = Edit.CREATE } }
+                if (documents != null) item { ListChoice("Импорт списка") { if (movingTo == null) edit = Edit.IMPORT } }
             }
             if (list == null) {
                 Text("Создайте список или импортируйте готовый.", color = Palette.TextDim, modifier = Modifier.padding(18.dp))
@@ -187,9 +189,8 @@ internal fun WatchListPane(
         Edit.DELETE -> if (list != null) ConfirmDialog("Удалить список «${list.name}»? История просмотра сохранится.", "Удалить",
             onConfirm = { change { service.delete(list.id); pick(0) } }, onDismiss = close)
         Edit.ADD -> if (list != null) FindTitleDialog(service, close) { title ->
-            change(-1) {
+            change(added = title) {
                 if (service.add(list.id,listOf(title)) == 0) message = "Уже в списке"
-                last = service.lists().first { it.id == list.id }.entries.first { it.item.key == title.key }.id
             }
         }
         Edit.ACTIONS -> if (list != null && entry != null) {
@@ -229,10 +230,11 @@ private fun MoveBar(position: Int, size: Int, move: (Int) -> Unit, finish: (Bool
         if (e.type == KeyEventType.KeyDown) shift(delta)
         true
     }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip("Готово", true, { finish(true) }, Modifier.focusRequester(grab))
+        FilterChip("Готово", true, { finish(true) },
+            Modifier.focusProperties { left = FocusRequester.Cancel }.focusRequester(grab))
         FilterChip("↑", false, { shift(-1) })
         FilterChip("↓", false, { shift(1) })
-        FilterChip("Отмена", false, { finish(false) })
+        FilterChip("Отмена", false, { finish(false) }, Modifier.focusProperties { right = FocusRequester.Cancel })
         Text("${position+1} из $size", color = Palette.Text)
     }
     LaunchedEffect(Unit) { grab.requestFocusWhenReady() }

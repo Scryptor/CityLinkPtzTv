@@ -31,17 +31,21 @@ internal fun WatchListResumeRow(
                 val entry = list.resume ?: return@items
                 val item = entry.item
                 val key = "list/${list.id}"
+                val number = list.entries.indexOf(entry) + 1
+                val position = "Пункт $number из ${list.entries.size}"
                 val requester = remember { FocusRequester() }
                 LaunchedEffect(focusKey) { if (key == focusKey) requester.requestFocusWhenReady() }
                 ListTile({ open(entry.id) }, Modifier.width(300.dp).focusRequester(requester).onFocusChanged {
                     if (it.isFocused) focus(ContentDto(sourceSite = item.site, sourceId = item.sourceId,
-                        title = item.label, year = item.displayYear, description = item.note.ifEmpty { list.name }), key)
+                        title = item.label, year = item.displayYear, imageHash = entry.imageHash,
+                        description = item.note.ifEmpty { "${list.name}  ·  $position" }), key)
                 }) {
                     Column(Modifier.padding(vertical = 5.dp)) {
-                        Text("${list.name}  ·  ${list.completed}/${list.entries.size}",
+                        Text(list.name,
                             style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(item.label, style = MaterialTheme.typography.titleMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(position, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.first
 import tv.citylink.app.data.continuation
 import tv.citylink.app.player.ExoEngine
 import tv.citylink.app.ui.films.NextFilmDialog
+import tv.citylink.app.ui.lists.NextListDialog
+import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.isTelevision
@@ -76,6 +78,7 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             loadMono = { container.settings.monoFor(route.contentId).first() },
             saveMono = { container.settings.setMono(route.contentId, it) },
             flushScope = container.appScope,
+            listEntryId = route.listEntryId, lists = container.backend.watchLists,
             nextFilm = { film -> container.backend.filmOrders?.find(film)?.continuation(film) },
         )
     }
@@ -127,6 +130,17 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
         PlayerOverlay(state, vm, touchLayout)
     }
 
+    val step = state.listOffer
+    if (step != null && !state.exit) {
+        NextListDialog(step, vm::requestExit) { nextId, play ->
+            if (nav.currentBackStackEntry == entry) {
+                // Не накапливаем в стеке 26 карточек при последовательном просмотре.
+                nav.navigate(Detail(listEntryId = nextId, playListItem = play)) {
+                    popUpTo<Detail> { inclusive = true }
+                }
+            }
+        }
+    }
     val offer = state.continuation
     if (offer != null && !state.exit) {
         NextFilmDialog(offer, onDismiss = vm::requestExit) { card, play ->

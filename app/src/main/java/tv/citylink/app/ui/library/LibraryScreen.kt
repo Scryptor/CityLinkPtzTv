@@ -45,7 +45,7 @@ fun LibraryScreen(nav: NavHostController) {
     var showLists by rememberSaveable { mutableStateOf(false) }
     var pendingFocus by remember { mutableStateOf(vm.lastFocusKey) }
     val tabFocus = remember { FocusRequester() }
-    var firstResume by remember { mutableStateOf(true) }
+    var firstResume by rememberSaveable { mutableStateOf(true) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (firstResume) firstResume = false else vm.onResume()

@@ -123,6 +123,7 @@ dependencies {
     "standaloneImplementation"(libs.libvlc)
     "standaloneImplementation"(libs.jsoup)
     "standaloneImplementation"(libs.pdfbox)
+    "standaloneImplementation"(libs.zxing)
     "standaloneImplementation"(libs.sqlite)
     "standaloneImplementation"(libs.sqlite.bundled)
     "standaloneImplementation"(libs.lifecycle.process)

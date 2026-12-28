@@ -3,6 +3,7 @@ package tv.citylink.app.lists
 import tv.citylink.app.data.ListTitle
 import tv.citylink.app.data.WatchEntry
 import tv.citylink.app.data.WatchList
+import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.local.LocalDb
 import tv.citylink.app.local.Site
 import tv.citylink.app.local.Tx
@@ -44,19 +45,31 @@ internal open class WatchListStore(private val db: LocalDb) {
                         WHERE e.content_id=c.id AND (i.season=-1 OR i.season=e.season_num)
                         GROUP BY e.season_num,e.episode_num,CASE WHEN e.episode_num=0 THEN e.id ELSE 0 END
                         HAVING COUNT(w.episode_id)=0)
-                    END)
+                    END), c.image_hash
                FROM watch_items i LEFT JOIN content c ON c.source_site=i.source_site AND c.source_id=i.source_id
                  AND (c.year=0 OR i.year=0 OR c.year=i.year)
-                 AND (c.rating_kp_id='' OR i.kp='' OR c.rating_kp_id=i.kp)
+                 AND (c.rating_kp_id IN ('','0') OR i.kp='' OR c.rating_kp_id=i.kp)
                LEFT JOIN user_library l ON l.content_id=c.id
                ORDER BY i.list_id,i.position""",
         ) { r ->
             val t = ListTitle(r.str(2),r.int(3),r.str(4),r.int(5),r.str(6),
                 r.int(7).takeIf { it >= 0 },r.int(8),r.str(9))
-            items.getOrPut(r.int(0)) { ArrayList() }.add(WatchEntry(r.int(1), t, r.bool(10)))
+            items.getOrPut(r.int(0)) { ArrayList() }.add(WatchEntry(r.int(1), t, r.bool(10), r.str(11)))
         }
         query("SELECT id,name,last_item FROM watch_lists ORDER BY id") { r ->
             WatchList(r.int(0), r.str(1), items[r.int(0)].orEmpty(), r.intOrNull(2))
+        }
+    }
+
+    /** При смене адреса в каталоге оставляем запись на месте вместе с заметкой и отметкой. */
+    internal suspend fun relink(previous: ListTitle, card: ContentDto) {
+        if (previous.sourceId == card.sourceId || !previous.matches(card)) return
+        db.write {
+            exec(
+                """UPDATE OR IGNORE watch_items SET source_id=?
+                   WHERE source_site=? AND source_id=? AND kp=? AND year=?""",
+                card.sourceId, previous.site, previous.sourceId, previous.kp, previous.year,
+            )
         }
     }
 
@@ -86,6 +99,11 @@ internal open class WatchListStore(private val db: LocalDb) {
 
     suspend fun start(entryId: Int) = db.write {
         exec("UPDATE watch_lists SET last_item=?1 WHERE id=(SELECT list_id FROM watch_items WHERE id=?1)", entryId)
+    }
+
+    /** «Снять отметку» оставляет пункт на пересмотр до следующего досмотра из этого списка. */
+    suspend fun finish(entryId: Int) = db.write {
+        exec("UPDATE watch_items SET manual=NULL WHERE id=? AND manual=0", entryId)
     }
 
     suspend fun setWatched(entryId: Int, done: Boolean) = db.write {

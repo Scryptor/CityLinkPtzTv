@@ -1,11 +1,11 @@
 package tv.citylink.app.lists
 
+import java.net.InetAddress
 import kotlinx.coroutines.*
 import okhttp3.*
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.*
 import org.junit.Test
-import java.net.InetAddress
 
 class ListImportTransferTest {
     @Test fun requiresThisSessionsAddressAndStopsAfterOneConfirmedUpload() = runBlocking {
@@ -26,6 +26,29 @@ class ListImportTransferTest {
             assertThrows(java.io.IOException::class.java) { send(server.url) }
             Unit
         } finally { server.close() }
+    }
+
+    @Test fun cancellingWhileAPhoneHasSentOnlyPartOfARequestClosesImmediately() = runBlocking {
+        val s = ListTransfer(InetAddress.getByName("127.0.0.1"))
+        val url = java.net.URI(s.url)
+        val job = launch(Dispatchers.IO) { s.receive() }
+        try {
+            java.net.Socket(url.host, url.port).use { phone ->
+                phone.getOutputStream().write("POST ${url.path} HTTP/1.1\r\n".toByteArray())
+                delay(150)
+                withTimeout(1200) { job.cancelAndJoin() }
+                assertEquals(-1, phone.getInputStream().read())
+            }
+        } finally { s.close() }
+    }
+
+    @Test fun phoneCodeEncodesOnlyTheCurrentLocalAddress() {
+        ListTransfer(InetAddress.getByName("127.0.0.1")).use { s ->
+            val qr = s.qrCode
+            val decoded = com.google.zxing.qrcode.decoder.Decoder().decode(qr)
+            assertEquals(s.url, decoded.text)
+            assertTrue(qr.size in 21..41)
+        }
     }
 
     @Test fun closeUnblocksAWaitingReceiver() = runBlocking {

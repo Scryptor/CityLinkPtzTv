@@ -1,7 +1,7 @@
 package tv.citylink.app.data
 
-import tv.citylink.app.data.api.dto.ContentDto
 import java.io.Closeable
+import tv.citylink.app.data.api.dto.ContentDto
 
 const val MAX_LIST_BYTES = 2 * 1024 * 1024
 const val MAX_LIST_TEXT = 128_000
@@ -11,6 +11,7 @@ const val MAX_LIST_NAME = 80
 /** Приём только по запросу и только до закрытия диалога. */
 interface ListReceiver : Closeable {
     val url: String
+    val qrCode: Array<BooleanArray>
     suspend fun receive(): ByteArray
 }
 

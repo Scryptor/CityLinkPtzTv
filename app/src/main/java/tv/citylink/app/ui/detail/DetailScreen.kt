@@ -97,19 +97,21 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
     val container = LocalAppContainer.current
     val route = entry.toRoute<Detail>()
     val vm = viewModel {
-        DetailViewModel(route, container.content, container.library, container.watch, container.skip, container.settings, container.pendingResolve)
+        DetailViewModel(route, container.content, container.library, container.watch, container.skip, container.settings, container.pendingResolve, container.backend.watchLists)
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
     // Открываем плеер только по явному «Смотреть». При возврате с него остаёмся на карточке.
-    var playRequested by rememberSaveable { mutableStateOf(route.playFilmKp > 0) }
+    var playRequested by rememberSaveable { mutableStateOf(route.playFilmKp > 0 || route.playListItem) }
     LaunchedEffect(state.loading, state.content?.id, playRequested) {
         val item = state.content ?: return@LaunchedEffect
         if (state.loading || !playRequested) return@LaunchedEffect
         entry.lifecycle.withResumed {
             playRequested = false
-            if (nav.currentBackStackEntry == entry && item.isFilm && item.ratingKpId.toIntOrNull() == route.playFilmKp) {
-                state.playTarget?.let { nav.navigate(Player(item.id, it.id)) }
+            val match = if (route.playListItem) state.step?.current?.id == route.listEntryId
+                else item.isFilm && item.ratingKpId.toIntOrNull() == route.playFilmKp
+            if (nav.currentBackStackEntry == entry && match) {
+                state.playTarget?.let { nav.navigate(Player(item.id, it.id, route.listEntryId)) }
             }
         }
     }
@@ -120,7 +122,7 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
             c == null -> DetailSkeleton()
             else -> DetailContent(
                 state, c, vm,
-                onPlay = { ep -> nav.navigate(Player(c.id, ep.id)) },
+                onPlay = { ep -> nav.navigate(Player(c.id, ep.id, route.listEntryId)) },
                 onBack = { nav.popBackStack() },
                 onFilm = { nav.openDetail(it, container) },
             )
@@ -189,8 +191,8 @@ private fun DetailContent(
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f))))
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
 
-    // Иначе при первом фокусе на «Смотреть» список версий вытесняет название фильма за верхний край.
-    PivotScroll(80.dp, keepVisible = c.isFilm) {
+    // На «Смотреть» оставляем видимыми название и позицию в списке, включая отдельные сезоны.
+    PivotScroll(80.dp, keepVisible = c.isFilm || state.step != null) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp)) {
             if (tablet) item(key = "back") {
                 ActionButton(
@@ -308,6 +310,11 @@ private fun Hero(
         }
         Spacer(Modifier.width(if (compact) 24.dp else 40.dp))
         Column(Modifier.weight(1f)) {
+            state.step?.let { step ->
+                val season = step.current.item.season?.let { "  ·  Сезон $it" }.orEmpty()
+                Text("${step.name}  ·  ${step.number} из ${step.total}$season", color = Palette.Accent,
+                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             Text(c.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall, color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.originalTitle.isNotEmpty() && c.originalTitle != c.title) {
                 Text(c.originalTitle, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = Palette.TextDim, maxLines = 1)
@@ -382,7 +389,18 @@ private fun Hero(
                     }
                 } else ActionButton("⟳", onClick = onRefresh)
             }
-            FilmDetailActions(c, onFilm)
+            if (state.step == null) FilmDetailActions(c, onFilm)
+            else {
+                val step = state.step
+                Spacer(Modifier.height(10.dp))
+                if (step.current.item.note.isNotBlank()) {
+                    Text(step.current.item.note, style = MaterialTheme.typography.bodyLarge, color = Palette.Gold)
+                }
+                step.next?.let { next ->
+                    Text("Далее по списку — ${next.item.label}", color = Palette.TextDim,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Spacer(Modifier.height(14.dp))
             FlowRow(
                 Modifier.focusRestorer(),

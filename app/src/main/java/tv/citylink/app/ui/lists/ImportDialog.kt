@@ -1,43 +1,39 @@
 package tv.citylink.app.ui.lists
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import tv.citylink.app.data.*
-import tv.citylink.app.data.api.dto.ContentDto
-import tv.citylink.app.ui.components.ActionButton
-import tv.citylink.app.ui.components.FilterChip
-import tv.citylink.app.ui.components.onTouchClick
-import tv.citylink.app.ui.components.requestFocusWhenReady
-import tv.citylink.app.ui.theme.Palette
-import tv.citylink.app.ui.home.ConfirmDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.tv.material3.*
+import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.InputStream
+import tv.citylink.app.data.*
+import tv.citylink.app.ui.components.ActionButton
+import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.home.ConfirmDialog
+import tv.citylink.app.ui.theme.Palette
 
 private object PickList : ActivityResultContracts.GetContent() {
     override fun createIntent(context: Context, input: String): Intent =
@@ -215,18 +211,34 @@ private fun InputStream.boundedBytes(): ByteArray {
     return buffer.copyOf(n)
 }
 
+/** Четыре свободных модуля по краям. Целые пиксели сохраняют резкие границы на экранах разной плотности. */
+@Composable
+private fun TransferCode(bits: Array<BooleanArray>) {
+    Canvas(Modifier.size(164.dp)) {
+        drawRect(Color.White)
+        val unit = (size.minDimension.toInt() / (bits.size + 8)).coerceAtLeast(1)
+        val inset = (size.minDimension.toInt() - bits.size * unit) / 2
+        val square = Size(unit.toFloat(), unit.toFloat())
+        bits.forEachIndexed { y, row ->
+            row.forEachIndexed { x, dark ->
+                if (dark) drawRect(Color.Black, Offset((inset + x * unit).toFloat(), (inset + y * unit).toFloat()), square)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReceiveList(documents: ListDocuments, close: () -> Unit, received: (ByteArray) -> Unit) {
-    var url by remember { mutableStateOf("") }
+    var session by remember { mutableStateOf<ListReceiver?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val cancel = remember { FocusRequester() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { close() }
     LaunchedEffect(Unit) {
         try {
             withContext(Dispatchers.IO) {
-                documents.receiver().use { session ->
-                    withContext(Dispatchers.Main) { url = session.url }
-                    val data = withTimeoutOrNull(300_000) { session.receive() }
+                documents.receiver().use { receiver ->
+                    withContext(Dispatchers.Main) { session = receiver }
+                    val data = withTimeoutOrNull(300_000) { receiver.receive() }
                     withContext(Dispatchers.Main) {
                         if (data == null) error = "Время ожидания истекло" else received(data)
                     }
@@ -240,10 +252,20 @@ private fun ReceiveList(documents: ListDocuments, close: () -> Unit, received: (
     }
     ListDialog("Передать на телевизор", close) {
         if (error == null) {
-            Text("Откройте адрес на телефоне или компьютере в той же домашней сети.",color = Palette.Text)
-            Text(url.ifEmpty { "Готовим адрес…" }, color = Palette.Accent, style = MaterialTheme.typography.headlineSmall)
-            Text("Одноразовая ссылка действует 5 минут, пока это окно открыто. Передача без шифрования, используйте только доверенную сеть.",
-                color = Palette.TextDim)
+            val active = session
+            if (active == null) Text("Готовим адрес…", color = Palette.TextDim)
+            else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    TransferCode(active.qrCode)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Наведите камеру телефона на код или откройте адрес на компьютере в той же сети.",
+                            color = Palette.Text, style = MaterialTheme.typography.bodyLarge)
+                        Text(active.url, color = Palette.Accent, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Text("Одноразовая ссылка действует 5 минут, пока это окно открыто. Передача без шифрования. Используйте доверенную домашнюю сеть.",
+                    color = Palette.TextDim)
+            }
         } else Text(error!!,color = Palette.Gold)
         ActionButton("Отмена", close, Modifier.focusRequester(cancel))
         LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
