@@ -1,5 +1,7 @@
 package tv.citylink.app.local
 
+import tv.citylink.app.lists.seedMarvel
+
 /**
  * Схема — повторяет Postgres-миграции 001–006 сервера (без устаревшей `favorites`).
  * Время — миллисекунды epoch. Новая версия = новый элемент [migrations].
@@ -130,6 +132,29 @@ internal object Schema {
                    FROM content
                ) WHERE site_position <= $FEED_SIZE""",
         ),
+        // Список хранит идентификаторы каталога. Открывать все карточки при обновлении не нужно.
+        listOf(
+            """CREATE TABLE IF NOT EXISTS watch_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                last_item INTEGER
+            )""",
+            """CREATE TABLE IF NOT EXISTS watch_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER NOT NULL REFERENCES watch_lists(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                source_site TEXT NOT NULL,
+                source_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                year INTEGER NOT NULL,
+                kp TEXT NOT NULL,
+                season INTEGER NOT NULL DEFAULT -1,
+                display_year INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                manual INTEGER CHECK(manual IN (0,1)),
+                UNIQUE(list_id,source_site,source_id,season)
+            )""",
+        ),
     )
 
     val version: Int get() = migrations.size
@@ -140,6 +165,7 @@ internal object Schema {
         tx.exec("BEGIN IMMEDIATE")
         try {
             for (v in current until migrations.size) migrations[v].forEach { tx.exec(it) }
+            if (current < 4) tx.seedMarvel()
             tx.exec("PRAGMA user_version = ${migrations.size}")
             tx.exec("COMMIT")
         } catch (e: Throwable) {

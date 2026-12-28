@@ -190,7 +190,7 @@ class DiscoveryTest {
             exec("DROP TABLE update_feed")
             exec("PRAGMA user_version = 2")
             Schema.migrate(this)
-            assertEquals(3, int("PRAGMA user_version"))
+            assertEquals(Schema.version, int("PRAGMA user_version"))
             assertEquals("ok", one("PRAGMA integrity_check") { it.str(0) })
         }
         assertEquals(card.id, api.updates(1).items.single().id)

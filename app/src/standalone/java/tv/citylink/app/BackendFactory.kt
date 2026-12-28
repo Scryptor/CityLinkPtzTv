@@ -14,6 +14,7 @@ import tv.citylink.app.data.ReviewRepository
 import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.films.FilmOrderRepository
 import tv.citylink.app.films.LocalFilmOrders
+import tv.citylink.app.lists.LocalWatchLists
 import tv.citylink.app.local.Clock
 import tv.citylink.app.local.KareliaClient
 import tv.citylink.app.local.KareliaReviewSource
@@ -58,6 +59,7 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     /** Автономная сборка проверяет GitHub Releases напрямую. */
     override val updateBaseUrl: String? = null
     override val api: CityLinkApi = LocalApi(db, sync, interactive, clock)
+    override val watchLists by lazy { LocalWatchLists(db, api, interactive) }
     override val description: String = "автономно · karelia.pro"
     override val imageCacheBytes: Long = 2L * 1024 * 1024 * 1024
     override val dataChanged: Flow<Unit> = sync.changed
