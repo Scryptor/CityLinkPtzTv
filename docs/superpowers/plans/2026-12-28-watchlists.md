@@ -54,9 +54,9 @@
 **Files:** app/src/main/java/tv/citylink/app/ui/{library/LibraryScreen.kt,lists/,detail/DetailScreen.kt,films/FilmPanel.kt,home/HomeScreen.kt}, app/src/androidTest/java/tv/citylink/app/ui/lists/.
 **Interfaces:** Вкладка работает с WatchLists. Выбор передаёт ID пункта, режим перемещения сохраняет изменения только по ОК.
 
-- [ ] Проверить сценарии управления в WatchListUiTest, включая отмену и возврат. Сначала воспроизвести отсутствие этих действий.
-- [ ] Добавить вкладку, просмотр и редактирование, меню добавления, прогресс, импорт с предварительным просмотром и исправлением, строку на главной.
-- [ ] Собрать :app:assembleStandaloneDebug :app:assembleStandaloneDebugAndroidTest и проверить управление на Android TV. Зафиксировать изменения.
+- [x] Проверить сценарии управления в WatchListUiTest, включая отмену и возврат. Сначала воспроизвести отсутствие этих действий.
+- [x] Добавить вкладку, просмотр и редактирование, меню добавления, прогресс, импорт с предварительным просмотром и исправлением, строку на главной.
+- [x] Собрать :app:assembleStandaloneDebug :app:assembleStandaloneDebugAndroidTest и проверить управление на Android TV. Зафиксировать изменения.
 
 ### Task 4: Карточка и переход к следующему пункту
 

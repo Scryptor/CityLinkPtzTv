@@ -42,6 +42,7 @@ internal fun FilmPanel(
     onOrder: (FilmOrder) -> Unit,
     onChoose: (FilmPart) -> Unit,
     onDismiss: () -> Unit,
+    addToList: (@Composable (FilmOrder) -> Unit)? = null,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
@@ -73,6 +74,7 @@ internal fun FilmPanel(
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (order != null) addToList?.invoke(order)
                     IconButton(onClick = onDismiss, modifier = Modifier.focusRequester(close).onTouchClick(onDismiss)) {
                         Icon(Icons.Filled.Close, "Закрыть список")
                     }

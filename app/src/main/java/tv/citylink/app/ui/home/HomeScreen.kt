@@ -56,6 +56,10 @@ import tv.citylink.app.ui.components.TYPE_LABELS
 import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.components.rowFocusKey
 import tv.citylink.app.ui.nav.openDetail
+import tv.citylink.app.ui.nav.Detail
+import tv.citylink.app.ui.lists.WatchListResumeRow
+import tv.citylink.app.ui.lists.listOperation
+import tv.citylink.app.data.WatchList
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 
@@ -69,6 +73,12 @@ fun HomeScreen(nav: NavHostController) {
     val message by vm.message.collectAsStateWithLifecycle()
     var dismissTarget by remember { mutableStateOf<ContentDto?>(null) }
 
+    var activeLists by remember { mutableStateOf<List<WatchList>?>(null) }
+    LaunchedEffect(Unit) {
+        activeLists = listOperation({}) {
+            container.backend.watchLists?.lists()?.filter { it.lastId != null && it.resume != null }
+        }.orEmpty()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
 
     Box(Modifier.fillMaxSize()) {
@@ -94,6 +104,12 @@ fun HomeScreen(nav: NavHostController) {
                                 picks[section]?.firstOrNull()?.let { rowFocusKey(section.key, it) }
                             },
                     )
+                }
+                LaunchedEffect(activeLists) {
+                    val restore = pendingFocus
+                    if (restore?.startsWith("list/") == true && activeLists?.none { "list/${it.id}" == restore } == true)
+                        pendingFocus = s.continueItems.firstOrNull()?.let { rowFocusKey("continue", it) }
+                            ?: s.updates.firstOrNull()?.let { rowFocusKey("updates", it) }
                 }
                 Column(Modifier.fillMaxSize()) {
                     HeroArea(hero, Modifier.fillMaxWidth().height(290.dp))
@@ -121,6 +137,13 @@ fun HomeScreen(nav: NavHostController) {
                             }
                         }
                         row("Продолжить просмотр", s.continueItems, "continue", longClick = true)
+                        val lists = activeLists.orEmpty()
+                        if (lists.isNotEmpty()) item(key = "watchLists") {
+                            WatchListResumeRow(lists, pendingFocus, { item, key ->
+                                vm.onFocus(item, key)
+                                pendingFocus = null
+                            }) { nav.navigate(Detail(listEntryId = it)) }
+                        }
                         row("Обновления", s.updates, "updates", onNearEnd = vm::loadMoreUpdates)
                         row("Недавно просмотренные", s.history, "history")
                         for (section in HOME_SECTIONS) {

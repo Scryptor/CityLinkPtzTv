@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +31,8 @@ import tv.citylink.app.ui.components.EmptyState
 import tv.citylink.app.ui.components.ErrorState
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.cardKey
+import tv.citylink.app.ui.nav.Detail
+import tv.citylink.app.ui.lists.WatchListPane
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.theme.Insets
 
@@ -40,6 +41,8 @@ fun LibraryScreen(nav: NavHostController) {
     val container = LocalAppContainer.current
     val vm = viewModel { LibraryViewModel(container.library) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val lists = container.backend.watchLists
+    var showLists by rememberSaveable { mutableStateOf(false) }
     var pendingFocus by remember { mutableStateOf(vm.lastFocusKey) }
     val tabFocus = remember { FocusRequester() }
     var firstResume by remember { mutableStateOf(true) }
@@ -47,7 +50,7 @@ fun LibraryScreen(nav: NavHostController) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (firstResume) firstResume = false else vm.onResume()
     }
-    LaunchedEffect(Unit) { if (pendingFocus == null) tabFocus.requestFocusWhenReady() }
+    LaunchedEffect(Unit) { if (!showLists && pendingFocus == null) tabFocus.requestFocusWhenReady() }
 
     Column(Modifier.fillMaxSize().padding(top = Insets.Vertical)) {
         LazyRow(
@@ -55,17 +58,30 @@ fun LibraryScreen(nav: NavHostController) {
             contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(LibraryTab.entries, key = { it.name }) { tab ->
-                val n = state.counts[tab]
-                FilterChip(
-                    if (n != null) "${tab.label}  $n" else tab.label,
-                    selected = tab == state.tab,
-                    onClick = { vm.selectTab(tab) },
-                    modifier = if (tab == state.tab) Modifier.focusRequester(tabFocus) else Modifier,
-                )
+            LibraryTab.entries.forEach { tab ->
+                item(key = tab.name) {
+                    val n = state.counts[tab]
+                    val active = !showLists && tab == state.tab
+                    FilterChip(
+                        if (n != null) "${tab.label}  $n" else tab.label,
+                        selected = active,
+                        onClick = { showLists = false; vm.selectTab(tab) },
+                        modifier = if (active) Modifier.focusRequester(tabFocus) else Modifier,
+                    )
+                }
+                if (tab == LibraryTab.ALL && lists != null) item(key = "lists") {
+                    FilterChip("Списки", showLists, {
+                        vm.lastFocusKey = null
+                        pendingFocus = null
+                        showLists = true
+                    }, if (showLists) Modifier.focusRequester(tabFocus) else Modifier)
+                }
             }
         }
         when {
+            showLists && lists != null -> WatchListPane(lists, container.backend.listDocuments) {
+                nav.navigate(Detail(listEntryId = it.id))
+            }
             state.error != null -> ErrorState(state.error!!, onRetry = vm::retry)
             state.items.isEmpty() && !state.loading -> EmptyState(
                 "Здесь пока пусто",

@@ -78,6 +78,7 @@ import tv.citylink.app.ui.components.Stepper
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.films.FilmDetailActions
+import tv.citylink.app.ui.lists.AddToListButton
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.Player
@@ -372,6 +373,7 @@ private fun Hero(
                     }
                 }
                 ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())
+                AddToListButton(card = c)
                 ActionButton(if (state.mono) "🔊 Моно: вкл" else "🔊 Моно", onClick = onMono, active = state.mono)
                 if (c.watchProgress != null) ActionButton("✕ Сбросить", onClick = onReset)
                 if (compact) {

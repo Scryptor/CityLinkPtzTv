@@ -145,6 +145,7 @@ private fun FilmActions(
                 container.appScope.launch { service.saveOrder(updated) }
             },
             onChoose = choose,
+            addToList = { tv.citylink.app.ui.lists.AddToListButton(cycle = it) },
             onDismiss = {
                 pending = null
                 missing = null

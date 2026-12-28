@@ -21,6 +21,8 @@ data class Detail(
     val searchType: String = "",
     /** Зритель нажал «Смотреть» в предложении после окончания предыдущего фильма. */
     val playFilmKp: Int = 0,
+    val listEntryId: Int = 0,
+    val playListItem: Boolean = false,
 )
 
 @Serializable data class Player(val contentId: Int, val episodeId: Int)
