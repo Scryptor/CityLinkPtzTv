@@ -37,7 +37,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import tv.citylink.app.data.continuation
 import tv.citylink.app.player.ExoEngine
+import tv.citylink.app.ui.films.NextFilmDialog
+import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
@@ -73,6 +76,7 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             loadMono = { container.settings.monoFor(route.contentId).first() },
             saveMono = { container.settings.setMono(route.contentId, it) },
             flushScope = container.appScope,
+            nextFilm = { film -> container.backend.filmOrders?.find(film)?.continuation(film) },
         )
     }
     val engine = vm.engine as ExoEngine
@@ -121,6 +125,15 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
 
         Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
         PlayerOverlay(state, vm, touchLayout)
+    }
+
+    val offer = state.continuation
+    if (offer != null && !state.exit) {
+        NextFilmDialog(offer, onDismiss = vm::requestExit) { card, play ->
+            if (nav.currentBackStackEntry == entry && nav.popBackStack()) {
+                nav.openDetail(card, container, playFilmKp = if (play) offer.next.kp else 0)
+            }
+        }
     }
 }
 

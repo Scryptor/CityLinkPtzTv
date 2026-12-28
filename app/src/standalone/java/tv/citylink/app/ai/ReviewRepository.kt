@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 
-internal fun createAiReviews(context: Context, http: OkHttpClient): AiReviews {
+internal fun createAiReviews(context: Context, http: OkHttpClient): ReviewRepository {
     val sites = http.newBuilder().callTimeout(7, TimeUnit.SECONDS).followRedirects(false).build()
     val giga = http.newBuilder().callTimeout(35, TimeUnit.SECONDS).followRedirects(false)
         .retryOnConnectionFailure(false).build()
@@ -108,6 +108,15 @@ internal class ReviewRepository(
         }
     }
 
+    /** Общая с обзорами очередь персонального API. Вызывается только кнопкой поиска частей. */
+    suspend fun proposeFilms(film: ContentDto, candidates: List<ContentDto>): FilmProposal? =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                val key = keys.read() ?: return@withLock null
+                readProposal(ai.complete(key, proposalRequest(film, candidates)), film)
+            }
+        }
+
     override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
         val work = withContext(Dispatchers.Default) { Work(content) }
         val id = "${content.sourceSite}:${content.sourceId}:${work.year}:${work.series}:${work.title}:${work.original}"
@@ -119,10 +128,19 @@ internal class ReviewRepository(
             }
             try {
                 stage(AiStage.SEARCHING)
-                val opinions = web.find(work)
-                if (opinions.size < 3) throw tooFew()
+                val found = web.find(work)
+                val count = found.opinions.size
+                if (count < MIN_OPINIONS) {
+                    val type = if (work.series) "сериал" else "фильм"
+                    val reason = when (count) {
+                        0 -> "Подходящих отзывов пока не нашли. Возможно, $type вышел недавно или о нём мало пишут."
+                        1 -> "Нашли только один подходящий отзыв. Для обзора нужны мнения хотя бы трёх авторов."
+                        else -> "Нашли только два подходящих отзыва. Для обзора нужны мнения хотя бы трёх авторов."
+                    }
+                    throw AiReviewError(reason)
+                }
                 stage(AiStage.WRITING)
-                val review = withContext(Dispatchers.Default) { ai.write(key, work, opinions) }
+                val review = withContext(Dispatchers.Default) { ai.write(key, work, found.opinions, found.ending) }
                 cache[id] = now() to review
                 if (cache.size > 60) cache.remove(cache.keys.first())
                 review

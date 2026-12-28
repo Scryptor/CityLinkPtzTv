@@ -16,6 +16,7 @@ import tv.citylink.app.data.Result
 import tv.citylink.app.data.SkipMode
 import tv.citylink.app.data.SkipRepository
 import tv.citylink.app.data.WatchRepository
+import tv.citylink.app.data.FilmContinuation
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
@@ -59,6 +60,7 @@ data class PlayerUiState(
     val buttons: List<PlayerButton> = listOf(PlayerButton.PLAY_PAUSE),
     val error: String? = null,
     val countdown: Int? = null,
+    val continuation: FilmContinuation? = null,
     val seekTarget: Long? = null,
     val exit: Boolean = false,
     val isSeries: Boolean = false,
@@ -68,7 +70,7 @@ data class PlayerUiState(
     val panel: PanelUi? = null,
     val mark: MarkUi? = null,
 ) {
-    val modalVisible: Boolean get() = error != null || countdown != null || panel != null || mark != null
+    val modalVisible: Boolean get() = continuation != null || error != null || countdown != null || panel != null || mark != null
 
     val speedLabel: String get() =
         if (speed % 1f == 0f) "%.1f".format(java.util.Locale.US, speed) else "%.2f".format(java.util.Locale.US, speed).trimEnd('0')
@@ -90,6 +92,7 @@ class PlayerViewModel(
     /** Скоуп, переживающий экран: финальное сохранение в onCleared (вместо runBlocking на main). */
     private val flushScope: CoroutineScope? = null,
     private val voice: EpisodeVoiceState = EpisodeVoiceState.shared,
+    private val nextFilm: suspend (ContentDto) -> FilmContinuation? = { null },
 ) : ViewModel() {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -110,6 +113,7 @@ class PlayerViewModel(
     private val mark = SkipMarkState()
     private var hideJob: Job? = null
     private var countdownJob: Job? = null
+    private var leaving = false
 
     /** Идёт смена серии: старое видео ещё в движке — тики/снимки позиции игнорируются. */
     private var loading = false
@@ -363,6 +367,20 @@ class PlayerViewModel(
             saver.onTick(ep.id, dur, dur, false)
             saver.flush()
             if (engineEpisodeId != ep.id) return@launch
+            if (c.isFilm) {
+                // После естественного конца фиксируем досмотр один раз. Последующие тики и
+                // ON_STOP не должны заменить его более ранней позицией из движка.
+                engineEpisodeId = null
+                voice.clear(voiceOwner)
+                val offer = nextFilm(c)
+                if (leaving) return@launch
+                if (offer == null) requestExit()
+                else _state.update {
+                    it.copy(continuation = offer, controlsVisible = false, playing = false, buffering = false,
+                        skipButton = null, seekTarget = null)
+                }
+                return@launch
+            }
             val next = EpisodeLogic.next(c, ep.id)
             when {
                 next == null -> requestExit()
@@ -403,7 +421,7 @@ class PlayerViewModel(
 
     fun onTouchSeekStart(fraction: Float) {
         val s = _state.value
-        if (s.exit || loading || engine.durationMs <= 0) return
+        if (s.exit || s.continuation != null || loading || engine.durationMs <= 0) return
         if (s.error != null || s.countdown != null || s.panel != null) return
         val canScrub = s.mark?.let { it.step != MarkStep.CHOOSE } ?: s.controlsVisible
         if (!canScrub) return
@@ -536,7 +554,11 @@ class PlayerViewModel(
     /** Таблица клавиш раздела 6.4 спеки. true — клавиша обработана. */
     fun onKey(key: PlayerKey, repeat: Boolean): Boolean {
         val s = _state.value
-        if (s.exit) return true
+        if (s.exit || leaving) return true
+        if (s.continuation != null) {
+            if (key == PlayerKey.BACK) requestExit()
+            return true
+        }
         onTouchSeekEnd(commit = false)
         when {
             s.error != null -> {
@@ -717,6 +739,8 @@ class PlayerViewModel(
     // ---------- выход, жизненный цикл ----------
 
     fun requestExit() {
+        if (leaving) return
+        leaving = true
         loadJob?.cancel()
         voice.clear(voiceOwner)
         onTouchSeekEnd(commit = false)

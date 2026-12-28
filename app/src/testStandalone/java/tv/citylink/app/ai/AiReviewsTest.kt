@@ -78,7 +78,7 @@ class AiReviewsTest {
                 else -> error("Unexpected URL: $url")
             }
         }
-        val rows = fixture.find(Work(movie.copy(contentType = "series")))
+        val rows = fixture.find(Work(movie.copy(contentType = "series"))).opinions
         assertEquals(10, rows.size)
         assertEquals("2024", rows.single { it.critic }.by)
         assertEquals(9, rows.count { !it.critic })
@@ -97,10 +97,11 @@ class AiReviewsTest {
                 "kritikanstvo.ru/search" in url -> """<div class=cat_movies><div class=info><h5><a href="/movies/signal/">Сигнал</a></h5></div></div>"""
                 "kritikanstvo.ru/movies" in url -> critics("2012")
                 "metacritic.com/movie" in url -> meta("TVSeries", "2024")
+                "rottentomatoes.com/m/" in url -> throw HttpFailure(404)
                 else -> error(url)
             }
         }
-        assertTrue(web.find(work).isEmpty())
+        assertTrue(web.find(work).opinions.isEmpty())
     }
 
     private fun critics(year: String) = """
@@ -232,6 +233,27 @@ class AiReviewsTest {
         }
     }
 
+    @Test fun retriesOneTransientServiceErrorOnlyAndNeverRetriesQuotaOrModeration() {
+        MockWebServer().use { server ->
+            server.start()
+            val client = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
+            server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
+            server.enqueue(MockResponse().setResponseCode(500))
+            server.enqueue(MockResponse().setBody(completion()))
+            assertEquals(3, runBlocking { client.write("test", work, opinions) }.opinions)
+            assertEquals(3, server.requestCount)
+            listOf(503, 503, 429).forEach { server.enqueue(MockResponse().setResponseCode(it)) }
+            server.enqueue(MockResponse().setBody(completion(finish = "blacklist")))
+            for (expected in listOf(503, 429)) {
+                val failure = assertThrows(HttpFailure::class.java) { runBlocking { client.write("test", work, opinions) } }
+                assertEquals(expected, failure.status)
+            }
+            val blocked = assertThrows(AiReviewError::class.java) { runBlocking { client.write("test", work, opinions) } }
+            assertTrue(blocked.explanation.contains("GigaChat"))
+            assertEquals(7, server.requestCount)
+        }
+    }
+
     @Test fun retriesAVagueRecommendationOnceWithAnEditingHint() {
         MockWebServer().use { server ->
             server.start()
@@ -289,6 +311,92 @@ class AiReviewsTest {
         }
         assertTrue(error.explanation.contains("мало"))
         assertEquals(listOf(AiStage.SEARCHING), stages)
+    }
+
+    @Test fun sparseResultsExplainTheCountWithoutSendingAnApiRequest() {
+        val keys = object : KeyAccess {
+            override fun read() = "unused"
+            override fun write(value: String) = Unit
+        }
+        for (count in 0..2) {
+            val fixture = OnlineOpinions { url ->
+                when {
+                    "kritikanstvo.ru/search" in url -> """<div class=cat_movies><div class=info><h5><a href="/movies/signal/">Сигнал</a></h5></div></div>"""
+                    "kritikanstvo.ru/movies" in url -> critics("2024").split("<div><div class=source>")
+                        .take(count + 1).joinToString("<div><div class=source>")
+                    else -> ""
+                }
+            }
+            val repo = ReviewRepository(keys, fixture, GigaReviews(OkHttpClient(), "invalid", "invalid"))
+            val error = assertThrows(AiReviewError::class.java) {
+                runBlocking { repo.summary(movie, false) { assertEquals(AiStage.SEARCHING, it) } }
+            }
+            assertTrue(error.explanation, listOf("фильм вышел недавно", "один подходящий отзыв", "два подходящих отзыва")[count] in error.explanation)
+        }
+        val series = ReviewRepository(keys, OnlineOpinions { "" }, GigaReviews(OkHttpClient(), "invalid", "invalid"))
+        val error = assertThrows(AiReviewError::class.java) {
+            runBlocking { series.summary(movie.copy(contentType = "series"), false) {} }
+        }
+        assertTrue("сериал вышел недавно" in error.explanation)
+    }
+
+    @Test fun resolutionNeedsIndependentAgreeingSourcesAndCannotRevealEvents() {
+        fun row(i: Int, text: String) = opinions[i].copy(text = text)
+        val first = row(0, "Финал открытый. Дальше автор пересказывает все события.")
+        val second = row(1, "Мне понравилась открытая концовка. И вот чем кончается история.")
+        val pair = listOf(first, second)
+        assertNull(endingNote(pair, series = true))
+        assertNull(endingNote(listOf(first), false))
+        assertNull(endingNote(listOf(first, first.copy(by = "copy")), false))
+        assertNull(endingNote(listOf(first, second.copy(by = first.by)), false))
+        assertNull(endingNote(pair + row(2, "В конце всё стало понятно."), false))
+        assertNull(endingNote(listOf(row(1, "Финал бесподобен."), row(2, "А мне концовка не понравилась.")), false))
+        assertNull(endingNote(listOf(row(1, "Это не открытый финал."), second), false))
+        assertNull(endingNote(listOf(first, row(2, "Спойлер. Финал открытый.")), false))
+        val note = requireNotNull(endingNote(pair, false))
+        val plain = listOf(opinions[2], opinions[3], opinions[4])
+        val response = readSummary(completion(middle = watch, extra = detail), plain, note)
+        assertEquals(5, response.opinions)
+        assertEquals(choice, response.paragraphs.last())
+        assertTrue("Финал открытый" in response.paragraphs[3])
+        assertFalse(response.toString().contains("пересказывает"))
+        val filtered = balance(listOf(plain + pair))
+        val prompt = reviewRequest(work, filtered).toString()
+        assertFalse("пересказывает все события" in prompt)
+        assertFalse("вот чем кончается" in prompt)
+        assertEquals(plain, filtered)
+    }
+
+    @Test fun fallsBackToSafeCatalogOpeningWhenCompressionChangesASeparationIntoCohabitation() {
+        val original = "Во время шторма пропал радист. Его сестра годами слушает записи переговоров. Вдруг в эфире снова звучит знакомый голос."
+        val bad = completion(intro = "Женщина много лет живёт с пропавшим братом и слушает записи его голоса.")
+        assertEquals(original, readSummary(bad, opinions, premise = original).paragraphs.first())
+        assertThrows(AiReviewError::class.java) { readSummary(bad, opinions) }
+        assertThrows(AiReviewError::class.java) { readSummary(bad, opinions, premise = "$original В финале ответ.") }
+        assertEquals(setup, readSummary(completion(), opinions, premise = original).paragraphs.first())
+    }
+
+    @Test fun distinguishesUnderstandingFromAnOpenEndingAndDiscussion() {
+        fun note(a: String, b: String) = endingNote(listOf(opinions[1].copy(text = a), opinions[2].copy(text = b)), false)?.sentence.orEmpty()
+        assertTrue("становится понятно" in note("К финалу всё понятно.", "The ending is clear."))
+        assertTrue("осталась непонятной" in note("Я так и не понял концовку.", "Концовку не совсем поняла."))
+        assertTrue("спорят" in note("Мы спорили о финале.", "The ending sparked debates among us."))
+        assertTrue("открытый" in note("Финал остаётся открытым.", "An open-ended ending."))
+    }
+
+    @Test fun prioritizesPacingWithoutCopyingUnrelatedSentencesOrInventingPacing() {
+        val tempo = "В середине действие провисает, поскольку герои трижды обсуждают одну и ту же улику."
+        val long = opinions[1].copy(by = "new", text = "Долго описываю декорации. ".repeat(20) + tempo + " А потом расскажу сюжет.")
+        val plain = (1..25).map { i -> opinions[0].copy(by = "author-$i", text = "Сцена $i. " + opinions[0].text) }
+        val found = balance(listOf(plain + long))
+        assertEquals(tempo, found.first().text)
+        assertFalse(pace.containsMatchIn("Сериал затянул меня с первой же минуты."))
+        assertTrue(pace.containsMatchIn("Сериал затянут, особенно в начале."))
+        assertFalse(pace.containsMatchIn("Температура на планете низкая."))
+        val result = completion(middle = tempo)
+        assertThrows(AiReviewError::class.java) { readSummary(result, opinions) }
+        assertEquals(tempo, readSummary(result, found).paragraphs[1])
+        assertEquals(watch, readSummary(completion(middle = "$watch Темп не провисает."), opinions).paragraphs[1])
     }
 
     @Test fun authorizationDistinguishesCertificateTlsAndDnsErrorsWithoutLeakingExceptions() {

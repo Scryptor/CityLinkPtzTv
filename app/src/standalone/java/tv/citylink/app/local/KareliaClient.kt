@@ -113,6 +113,9 @@ class KareliaClient(
     suspend fun video(site: Site, videoId: Int): SourceVideo =
         fetch(url(site, "ajax/video/$videoId")) { KareliaJson.decodeFromString<VideoResponse>(it).video }
 
+    internal suspend fun videoInfo(site: Site, videoId: Int): VideoCycleResponse =
+        fetch(url(site, "ajax/video/$videoId")) { KareliaJson.decodeFromString(it) }
+
     /**
      * Сеть и разбор — на IO: вызывающие (ViewModel) живут на Main, а после `await()`
      * корутина возвращается на их поток (чтение тела там = NetworkOnMainThreadException).

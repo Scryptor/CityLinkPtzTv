@@ -136,7 +136,7 @@ internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)?
             if (message == null && onRemove != null) ActionButton("Удалить ключ", { if (!saving) confirming = true })
         }
         problem?.let { Text(it, color = Palette.Gold) }
-        Text("При открытии AI сайты получают название, а GigaChat — название, год, тип, жанры, начало описания и фрагменты отзывов. История просмотра остаётся на устройстве.",
+        Text("Сайты получают название или ID фильма и год. GigaChat получает название, год, тип, жанры, начало описания и фрагменты отзывов. Для поиска частей в GigaChat отправляются только названия и годы фильмов. История просмотра остаётся на устройстве.",
             color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium)
     }
     if (confirming && onRemove != null) {

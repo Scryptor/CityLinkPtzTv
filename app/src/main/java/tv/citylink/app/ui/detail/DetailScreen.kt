@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,11 +49,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -71,6 +77,8 @@ import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.Stepper
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.films.FilmDetailActions
+import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.theme.Insets
@@ -92,6 +100,18 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
+    // Открываем плеер только по явному «Смотреть». При возврате с него остаёмся на карточке.
+    var playRequested by rememberSaveable { mutableStateOf(route.playFilmKp > 0) }
+    LaunchedEffect(state.loading, state.content?.id, playRequested) {
+        val item = state.content ?: return@LaunchedEffect
+        if (state.loading || !playRequested) return@LaunchedEffect
+        entry.lifecycle.withResumed {
+            playRequested = false
+            if (nav.currentBackStackEntry == entry && item.isFilm && item.ratingKpId.toIntOrNull() == route.playFilmKp) {
+                state.playTarget?.let { nav.navigate(Player(item.id, it.id)) }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         val c = state.content
         when {
@@ -101,6 +121,7 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
                 state, c, vm,
                 onPlay = { ep -> nav.navigate(Player(c.id, ep.id)) },
                 onBack = { nav.popBackStack() },
+                onFilm = { nav.openDetail(it, container) },
             )
         }
         state.message?.let { msg ->
@@ -135,6 +156,7 @@ private fun DetailContent(
     vm: DetailViewModel,
     onPlay: (EpisodeDto) -> Unit,
     onBack: () -> Unit,
+    onFilm: (ContentDto) -> Unit,
 ) {
     val container = LocalAppContainer.current
     val tablet = !isTelevision()
@@ -166,7 +188,8 @@ private fun DetailContent(
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f))))
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
 
-    PivotScroll(80.dp) {
+    // Иначе при первом фокусе на «Смотреть» список версий вытесняет название фильма за верхний край.
+    PivotScroll(80.dp, keepVisible = c.isFilm) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp)) {
             if (tablet) item(key = "back") {
                 ActionButton(
@@ -184,6 +207,7 @@ private fun DetailContent(
                     reviewsFocus = reviewsFocus,
                     onAi = if (ai != null) ({ showAi = true }) else null,
                     aiFocus = aiFocus,
+                    onFilm = onFilm,
                     onStatus = { statusMenu = true },
                     onRating = vm::setRating,
                     onMono = vm::toggleMono,
@@ -264,25 +288,28 @@ private fun Hero(
     reviewsFocus: FocusRequester,
     onAi: (() -> Unit)?,
     aiFocus: FocusRequester,
+    onFilm: (ContentDto) -> Unit,
     onStatus: () -> Unit,
     onRating: (Int) -> Unit,
     onMono: () -> Unit,
     onReset: () -> Unit,
     onRefresh: () -> Unit,
-) {
+) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val container = LocalAppContainer.current
     var expanded by remember { mutableStateOf(false) }
+    val compact = c.isFilm && maxWidth < 1100.dp
+    val poster = if (compact) maxWidth * 0.20f else 240.dp
     Row(Modifier.padding(horizontal = Insets.Horizontal)) {
-        Box(Modifier.width(240.dp).height(360.dp).background(Palette.Card, RoundedCornerShape(12.dp))) {
+        Box(Modifier.width(poster).height(poster * 1.5f).background(Palette.Card, RoundedCornerShape(12.dp))) {
             container.imageUrl(c.sourceSite, c.imageHash)?.let {
                 AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
-        Spacer(Modifier.width(40.dp))
+        Spacer(Modifier.width(if (compact) 24.dp else 40.dp))
         Column(Modifier.weight(1f)) {
-            Text(c.title, style = MaterialTheme.typography.displaySmall, color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(c.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall, color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (c.originalTitle.isNotEmpty() && c.originalTitle != c.title) {
-                Text(c.originalTitle, style = MaterialTheme.typography.titleLarge, color = Palette.TextDim, maxLines = 1)
+                Text(c.originalTitle, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = Palette.TextDim, maxLines = 1)
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,10 +358,10 @@ private fun Hero(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
             FlowRow(
                 Modifier.focusRestorer { playFocus },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ActionButton("▶  ${state.playLabel}", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(playFocus))
@@ -347,8 +374,13 @@ private fun Hero(
                 ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())
                 ActionButton(if (state.mono) "🔊 Моно: вкл" else "🔊 Моно", onClick = onMono, active = state.mono)
                 if (c.watchProgress != null) ActionButton("✕ Сбросить", onClick = onReset)
-                ActionButton("⟳", onClick = onRefresh)
+                if (compact) {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp).onTouchClick(onRefresh)) {
+                        Icon(Icons.Filled.Refresh, "Обновить карточку", Modifier.size(19.dp))
+                    }
+                } else ActionButton("⟳", onClick = onRefresh)
             }
+            FilmDetailActions(c, onFilm)
             Spacer(Modifier.height(14.dp))
             FlowRow(
                 Modifier.focusRestorer(),

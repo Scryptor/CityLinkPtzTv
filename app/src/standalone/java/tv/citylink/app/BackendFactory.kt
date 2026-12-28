@@ -12,6 +12,8 @@ import tv.citylink.app.ai.createAiReviews
 import tv.citylink.app.data.NetworkModule
 import tv.citylink.app.data.ReviewRepository
 import tv.citylink.app.data.api.CityLinkApi
+import tv.citylink.app.films.FilmOrderRepository
+import tv.citylink.app.films.LocalFilmOrders
 import tv.citylink.app.local.Clock
 import tv.citylink.app.local.KareliaClient
 import tv.citylink.app.local.KareliaReviewSource
@@ -41,6 +43,13 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     private val interactive = KareliaClient(okHttp)
 
     override val aiReviews by lazy { createAiReviews(context, okHttp) }
+    override val filmOrders by lazy {
+        FilmOrderRepository(
+            KareliaClient(okHttp.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()),
+            LocalFilmOrders(context.getSharedPreferences("film_orders", Context.MODE_PRIVATE)),
+            db, aiReviews::proposeFilms,
+        )
+    }
     override val reviews = ReviewRepository(KareliaReviewSource(
         KareliaClient(okHttp.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()),
     ))

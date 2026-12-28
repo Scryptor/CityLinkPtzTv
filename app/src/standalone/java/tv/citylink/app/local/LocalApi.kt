@@ -127,7 +127,8 @@ class LocalApi(
                WHERE s.content_id = ? ORDER BY e.season_num DESC, e.episode_num DESC, e.id DESC LIMIT 1""",
             contentId,
         )
-        if (lastId == episodeId.toLong()) {
+        // Досмотр любой версии завершает фильм. Другую озвучку нельзя ставить в «Продолжить».
+        if (lastId == episodeId.toLong() || int("SELECT content_type='film' FROM content WHERE id = ?", contentId) == 1) {
             exec("UPDATE watch_progress SET completed = 1 WHERE content_id = ? AND completed = 0", contentId)
             exec(
                 "UPDATE user_library SET status = 'completed', updated_at = ? WHERE content_id = ? AND manual = 0",

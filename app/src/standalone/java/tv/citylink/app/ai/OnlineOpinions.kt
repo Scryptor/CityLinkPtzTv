@@ -23,8 +23,13 @@ import java.text.Normalizer
 
 internal data class Opinion(val site: String, val by: String, val critic: Boolean, val text: String)
 
+internal const val MIN_OPINIONS = 3
+private const val TARGET_OPINIONS = 6
+
 private val separators = Regex("[^\\p{L}\\p{N}]+")
-private fun String.normal() = lowercase().replace('ё', 'е').replace(separators, "")
+internal fun String.normal() = lowercase().replace('ё', 'е').replace(separators, "")
+
+internal fun Opinion.authorKey() = (if (critic) "critic" else site) + "/" + by.normal()
 
 internal class Work(c: ContentDto) {
     val title = c.title.trim().take(180)
@@ -41,8 +46,11 @@ internal class Work(c: ContentDto) {
     val premise = if (catalog) opening(c.description) else ""
     private val names = listOf(title, original).map { it.normal() }.filter { it.isNotBlank() }
 
-    fun matches(name: String, date: String) =
-        year > 0 && date.take(4).toIntOrNull() == year && name.normal() in names
+    fun mentionsTitle(text: String) = names.any { it in text.normal() }
+
+    fun matches(name: String, date: String, alias: String? = null) =
+        year > 0 && date.take(4).toIntOrNull() == year &&
+            (name.normal() in names || (alias != null && name.normal() == alias.normal()))
 }
 
 private val genreName = Regex("""[\p{L} -]{2,36}""")
@@ -50,7 +58,7 @@ private val spaces = Regex("""\s+""")
 private val sentenceEnd = Regex("""[.!?][»”"]?(?=\s|$)""")
 internal val unsafeText = Regex("""https?://|www\.|@|\b\d{7,}\b|(?:\+?\d[\s()–-]*){10}""", RegexOption.IGNORE_CASE)
 internal val spoiler = Regex(
-    """спойлер|spoiler|концовк|развязк|кульминаци|\bфинал\p{L}*|(?:в конце|конца) (?:сери|фильм|эпизод)|\b(?:finale|ending|final season)\b""",
+    """спойлер|spoiler|последн\p{L}* сцен\p{L}*|заканчивается тем|концовк|развязк|кульминаци|\bфинал\p{L}*|(?:в конце|конца) (?:сери|фильм|эпизод)|\b(?:finale|ending|final (?:act|scene|season)|last scene|twists?)\b""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -71,31 +79,44 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
 
     private suspend fun page(url: String) = Jsoup.parse(fetch(url))
 
-    suspend fun find(work: Work): List<Opinion> = withContext(Dispatchers.Default) {
-        if (work.year <= 0 || work.title.isBlank()) throw AiReviewError("Не удалось уточнить название и год выпуска.")
-        val tasks = buildList<suspend () -> List<Opinion>> {
-            add { viewers(work) }
-            if (!work.series) add { russianCritics(work) }
-            val slug = slug(work.original.ifBlank { work.title })
-            if (slug.isNotEmpty()) {
-                add { meta(work, slug) }
-            }
+    private suspend fun <T> source(timeout: Long = 11_000, load: suspend () -> T): T? =
+        try {
+            withTimeoutOrNull(timeout) { load() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
         }
-        val batches = tasks.map { search ->
-            async {
-                try {
-                    withTimeoutOrNull(11_000) { search() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: IOException) {
-                    null
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            }
-        }.awaitAll().filterNotNull()
+
+    suspend fun find(work: Work): ReviewSelection = withContext(Dispatchers.Default) {
+        if (work.year <= 0 || work.title.isBlank()) throw AiReviewError("Не удалось уточнить название и год выпуска.")
+        val original = work.original.ifBlank { work.title }
+        val initialSlug = slug(original)
+        val local = async { source { viewers(work) } }
+        val critics = if (!work.series) async { source { russianCritics(work) } } else null
+        val initialMeta = if (initialSlug.isNotEmpty()) async { source { meta(work, initialSlug) } } else null
+        val card = local.await()
+        val batches = listOfNotNull(card?.rows, critics?.await(), initialMeta?.await()).toMutableList()
+        fun sample() = balance(batches.flatMap { rows -> rows.groupBy { it.critic }.values }, work.series)
+        fun selection(rows: List<Opinion>) = ReviewSelection(rows,
+            if (rows.size < MIN_OPINIONS) null else endingNote(batches.flatten(), work.series))
+        val primary = sample()
+        if (primary.size >= TARGET_OPINIONS && primary.any { it.site != primary.first().site }) return@withContext selection(primary)
+
+        // Не угадываем перевод по похожему названию. Берём ID из проверенной карточки MyShows.
+        val alias = card?.imdb?.let { id -> source(2_500) { internationalTitle(fetch, id, work) } }
+        val name = alias?.takeIf { slug(it).isNotEmpty() } ?: original
+        val alt = slug(name)
+        if (alt.isNotEmpty()) {
+            val extra = async { source(6_000) { tomatoes(fetch, work, name, alt) } }
+            val translated = if (alt != initialSlug) async { source(6_000) { meta(work, alt, name) } } else null
+            extra.await()?.let { batches.add(it) }
+            translated?.await()?.let { batches.add(it) }
+        }
         if (batches.isEmpty()) throw AiReviewError("Сайты с отзывами недоступны. Проверьте соединение и повторите поиск.")
-        balance(batches.flatMap { batch -> batch.groupBy { it.critic }.values }, work.series)
+        selection(sample())
     }
 
     private suspend fun russianCritics(w: Work): List<Opinion> {
@@ -119,7 +140,9 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
         return emptyList()
     }
 
-    private suspend fun viewers(w: Work): List<Opinion> {
+    private data class MyShows(val rows: List<Opinion> = emptyList(), val imdb: String? = null)
+
+    private suspend fun viewers(w: Work): MyShows {
         val root = "https://myshows.me"
         val kind = if (w.series) "ShowCard" else "MovieCard"
         val path = if (w.series) Regex("/view/\\d+/") else Regex("/movie/\\d+/")
@@ -127,10 +150,12 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
         val match = page(search.toString()).select("a.$kind[href]").filter { row ->
             val year = row.selectFirst(".${kind}__info-item")?.text().orEmpty()
             row.select(".${kind}__title, .${kind}__title-original").any { w.matches(it.text(), year) }
-        }.map { it.attr("href") }.distinct().singleOrNull()?.takeIf { path.matches(it) } ?: return emptyList()
+        }.map { it.attr("href") }.distinct().singleOrNull()?.takeIf { path.matches(it) } ?: return MyShows()
         val card = page(root + match)
-        if (!card.select("meta[property=og:title]").attr("content").contains(w.year.toString())) return emptyList()
-        if (!w.series) return comments(card, false)
+        val title = card.selectFirst("meta[property=og:title]")?.attr("content").orEmpty()
+        if (!title.contains(w.year.toString()) || !w.mentionsTitle(title)) return MyShows()
+        val imdb = imdbId(card)
+        if (!w.series) return MyShows(comments(card, false), imdb)
 
         // Для выбора перед просмотром важны первые впечатления. Не подмешиваем обсуждение развязки.
         val episodes = card.select(".EpisodesBySeason__season:has(#season-1) .EpisodesBySeason__episode")
@@ -141,8 +166,8 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
                     ?.takeIf { it.matches(Regex("/view/episode/\\d+/")) } ?: return@mapNotNull null
                 number to href
             }.filter { it.first in 1..2 }.distinctBy { it.first }.sortedBy { it.first }
-        if (episodes.isEmpty()) return emptyList()
-        return coroutineScope {
+        if (episodes.isEmpty()) return MyShows(imdb = imdb)
+        val rows = coroutineScope {
             episodes.map { (number, path) ->
                 async {
                     try {
@@ -154,6 +179,7 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
                 }
             }.awaitAll().flatten()
         }
+        return MyShows(rows, imdb)
     }
 
     private fun comments(doc: Document, series: Boolean) = doc.select(".Comment__body").mapNotNull {
@@ -165,7 +191,7 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
         Opinion(if (series) "MyShows (1 сезон)" else "MyShows", author, false, text)
     }
 
-    private suspend fun meta(w: Work, slug: String): List<Opinion> {
+    private suspend fun meta(w: Work, slug: String, alias: String? = null): List<Opinion> {
         val section = if (w.series) "tv" else "movie"
         val type = if (w.series) "TVSeries" else "Movie"
         for (name in listOf(slug, "$slug-${w.year}")) {
@@ -178,7 +204,7 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
             val metadata = doc.selectFirst("script[data-hid=product-reviews-json-ld]")?.data() ?: continue
             val info = ApiJson.parseToJsonElement(metadata) as? JsonObject ?: continue
             fun field(key: String) = (info[key] as? JsonPrimitive)?.content.orEmpty()
-            if (field("@type") != type || !w.matches(field("name").removeSuffix(" (${w.year})"), field("datePublished"))) continue
+            if (field("@type") != type || !w.matches(field("name").removeSuffix(" (${w.year})"), field("datePublished"), alias)) continue
             val critics = metaRows(doc, true)
             // Только у критиков есть год и тип в JSON-LD. Читаем зрителей той же карточки.
             val viewers = try {
@@ -195,7 +221,9 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
 
     private fun metaRows(doc: Document, critic: Boolean): List<Opinion> =
         doc.select("[data-testid=review-card]").mapNotNull {
-            val by = it.selectFirst("[data-testid=review-card-author]")?.text() ?: return@mapNotNull null
+            val publication = it.selectFirst("[data-testid=review-card-author]")?.text().orEmpty()
+            val by = if (critic) it.selectFirst("[data-testid=review-author]")?.text()
+                ?.removePrefix("By ")?.trim().orEmpty().ifBlank { publication } else publication
             val body = it.selectFirst("[data-testid=review-quote-text]")?.text() ?: return@mapNotNull null
             Opinion("Metacritic", by, critic, body)
         }
@@ -221,8 +249,24 @@ private val laterSeason = Regex(
 )
 
 // В длинных комментариях после впечатления часто идёт пересказ сюжета.
-private fun excerpt(raw: String): String {
+private fun excerpt(raw: String, critic: Boolean): String {
     val text = raw.replace(spaces, " ").trim()
+    // Для длинного отзыва о темпе берём законченную фразу до лимита, без соседнего пересказа.
+    val tempo = pace.find(text)
+    if (tempo != null) {
+        if (text.length <= 300) return text
+        var start = 0
+        for (stop in sentenceEnd.findAll(text)) {
+            if (stop.range.last >= tempo.range.first) {
+                val part = text.substring(start, stop.range.last + 1).trim()
+                if (part.length in 64..300) return part
+                break
+            }
+            start = stop.range.last + 1
+        }
+    }
+    // Короткая цитата из рецензии бывает без последней точки. Не отбрасываем её вторую половину.
+    if (critic && text.length <= 300) return text
     val end = sentenceEnd.findAll(text).take(2).takeWhile { it.range.last < 300 }.lastOrNull()
     return when {
         end != null && end.range.last >= 63 -> text.take(end.range.last + 1)
@@ -234,21 +278,30 @@ private fun excerpt(raw: String): String {
 /** Чередуем площадки и распределяем выборку по всей выдаче, включая низкие оценки. */
 internal fun balance(batches: List<List<Opinion>>, series: Boolean = false): List<Opinion> {
     val seen = mutableSetOf<String>()
+    val authors = mutableSetOf<String>()
     val lists = batches.map { rows ->
         val good = rows.mapNotNull { row ->
             val text = row.text
-            if (row.by.isBlank() || text.length < 78 || unsafeText.containsMatchIn(text) ||
+            if (row.by.normal().isEmpty() || text.length < 78 || unsafeText.containsMatchIn(text) ||
                 spoiler.containsMatchIn(text) || excluded.containsMatchIn(text) ||
                 (series && laterSeason.containsMatchIn(text))
             ) return@mapNotNull null
-            excerpt(text).takeIf { it.isNotEmpty() }?.let { row.copy(text = it) }
+            excerpt(text, row.critic).takeIf { it.isNotEmpty() }?.let { row.copy(text = it) }
         }.distinctBy { it.by.normal() }
-        if (good.size <= 14) good else List(14) { good[it * (good.size - 1) / 13] }
+        val spread = if (good.size <= 14) good else List(14) { good[it * (good.size - 1) / 13] }
+        // Оставляем место для оценки темпа, даже если она оказалась между шагами выборки.
+        val tempo = good.firstOrNull { pace.containsMatchIn(it.text) }
+        if (tempo == null) spread else listOf(tempo) + (spread - tempo).take(13)
     }
     val out = mutableListOf<Opinion>()
     for (i in 0 until 14) for (list in lists) {
         val opinion = list.getOrNull(i) ?: continue
-        if (seen.add(opinion.text.normal().take(95))) out.add(opinion)
+        // Одна рецензия на двух агрегаторах часто цитируется разными фрагментами.
+        val author = opinion.authorKey()
+        if (author in authors) continue
+        if (!seen.add(opinion.text.normal().take(95))) continue
+        authors.add(author)
+        out.add(opinion)
         if (out.size == 16) return out
     }
     return out

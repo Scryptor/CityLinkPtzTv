@@ -44,11 +44,12 @@ import tv.citylink.app.ui.theme.Palette
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PivotScroll(leading: Dp, content: @Composable () -> Unit) {
+fun PivotScroll(leading: Dp, keepVisible: Boolean = false, content: @Composable () -> Unit) {
     val px = with(LocalDensity.current) { leading.toPx() }
-    val spec = remember(px) {
+    val spec = remember(px, keepVisible) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                if (keepVisible && offset >= 0 && offset + size <= containerSize) return 0f
                 val target = if (size + px > containerSize) containerSize - size else px
                 return offset - target
             }

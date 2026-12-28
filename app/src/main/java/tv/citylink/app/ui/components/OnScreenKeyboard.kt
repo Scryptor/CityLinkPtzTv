@@ -42,17 +42,18 @@ fun OnScreenKeyboard(
     firstKeyFocus: FocusRequester,
     modifier: Modifier = Modifier,
     historyFocus: FocusRequester? = null,
+    widthScale: Float = 1f,
 ) {
     var lang by rememberSaveable { mutableStateOf("ru") }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         LAYOUTS.getValue(lang).forEachIndexed { r, row ->
             Row(
                 modifier = if (r == 0 && historyFocus != null) Modifier.focusProperties { up = historyFocus } else Modifier,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp * widthScale),
             ) {
                 row.forEachIndexed { i, ch ->
                     Key(
-                        ch.toString(),
+                        ch.toString(), width = 42.dp * widthScale,
                         onClick = { onChar(ch) },
                         modifier = if (r == 1 && i == 0) Modifier.focusRequester(firstKeyFocus) else Modifier,
                     )
@@ -61,13 +62,13 @@ fun OnScreenKeyboard(
         }
         Row(
             modifier = if (historyFocus != null) Modifier.focusProperties { down = historyFocus } else Modifier,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp * widthScale),
         ) {
-            Key(if (lang == "ru") "EN" else "RU", onClick = { lang = if (lang == "ru") "en" else "ru" }, width = 76.dp)
-            Key("Пробел", onClick = { onChar(' ') }, width = 170.dp)
-            Key("⌫", onClick = onBackspace, width = 76.dp)
-            Key("Очистить", onClick = onClear, width = 120.dp)
-            if (onVoice != null) Key("🎤", onClick = onVoice, width = 64.dp)
+            Key(if (lang == "ru") "EN" else "RU", onClick = { lang = if (lang == "ru") "en" else "ru" }, width = 76.dp * widthScale)
+            Key("Пробел", onClick = { onChar(' ') }, width = 170.dp * widthScale)
+            Key("⌫", onClick = onBackspace, width = 76.dp * widthScale)
+            Key("Очистить", onClick = onClear, width = 120.dp * widthScale)
+            if (onVoice != null) Key("🎤", onClick = onVoice, width = 64.dp * widthScale)
         }
     }
 }

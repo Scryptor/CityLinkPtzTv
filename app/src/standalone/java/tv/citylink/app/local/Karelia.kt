@@ -91,6 +91,15 @@ data class CatalogResponse(
 data class VideoResponse(val video: SourceVideo = SourceVideo())
 
 @Serializable
+internal data class VideoCycleResponse(
+    val video: SourceVideo = SourceVideo(),
+    val moviecycles: List<MovieCycle> = emptyList(),
+)
+
+@Serializable
+internal data class MovieCycle(val id: Int = 0, val title: String = "")
+
+@Serializable
 data class FilelistResponse(val data: List<FilelistSeason> = emptyList())
 
 @Serializable

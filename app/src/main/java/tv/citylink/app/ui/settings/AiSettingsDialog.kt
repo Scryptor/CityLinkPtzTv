@@ -105,7 +105,7 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Кнопка AI рядом с отзывами", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        Text("AI-обзоры и поиск частей фильма", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                             color = Palette.Text)
                         FilterChip("Вкл", enabled, { onEnabled(true) })
                         FilterChip("Выкл", !enabled, { onEnabled(false) })

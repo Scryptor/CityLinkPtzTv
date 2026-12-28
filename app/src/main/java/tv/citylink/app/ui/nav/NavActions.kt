@@ -13,12 +13,13 @@ fun NavHostController.openDetail(
     container: AppContainer,
     searchQuery: String = "",
     searchType: String = "",
+    playFilmKp: Int = 0,
 ) {
     if (item.id > 0) {
-        navigate(Detail(id = item.id, searchQuery = searchQuery, searchType = searchType))
+        navigate(Detail(id = item.id, searchQuery = searchQuery, searchType = searchType, playFilmKp = playFilmKp))
     } else {
         container.pendingResolve[resolveKey(item.sourceSite, item.sourceId)] = item
-        navigate(Detail(sourceSite = item.sourceSite, sourceId = item.sourceId, searchQuery = searchQuery, searchType = searchType))
+        navigate(Detail(sourceSite = item.sourceSite, sourceId = item.sourceId, searchQuery = searchQuery, searchType = searchType, playFilmKp = playFilmKp))
     }
 }
 

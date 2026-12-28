@@ -3,6 +3,7 @@ package tv.citylink.app
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import tv.citylink.app.data.AiReviews
+import tv.citylink.app.data.FilmOrders
 import tv.citylink.app.data.ReviewRepository
 import tv.citylink.app.data.api.CityLinkApi
 
@@ -16,6 +17,7 @@ interface Backend {
     val okHttp: OkHttpClient
     val api: CityLinkApi
     val reviews: ReviewRepository? get() = null
+    val filmOrders: FilmOrders? get() = null
     val aiReviews: AiReviews? get() = null
 
     /**

@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -79,6 +80,7 @@ import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.films.FilmSearchAction
 import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.nav.openDetail
@@ -90,6 +92,13 @@ private val queryShape = RoundedCornerShape(10.dp)
 
 @Composable
 fun SearchScreen(nav: NavHostController) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        SearchLayout(nav, maxWidth)
+    }
+}
+
+@Composable
+private fun SearchLayout(nav: NavHostController, screenWidth: Dp) {
     val container = LocalAppContainer.current
     val vm = viewModel { SearchViewModel(container.search) }
     val query by vm.query.collectAsStateWithLifecycle()
@@ -124,6 +133,8 @@ fun SearchScreen(nav: NavHostController) {
         }
     }
     val launchVoice = if (voiceAvailable) { { voice.launch(voiceIntent) } } else null
+    // В 1080p при 320 dpi после фиксированной клавиатуры оставалось 192 dp на всю выдачу.
+    val keyboardWidth = if (television) minOf(578.dp, screenWidth * 0.46f) else 578.dp
     val keyboard: @Composable (Modifier) -> Unit = { modifier ->
         OnScreenKeyboard(
             onChar = vm::input,
@@ -131,6 +142,7 @@ fun SearchScreen(nav: NavHostController) {
             onClear = vm::clear,
             onVoice = launchVoice,
             firstKeyFocus = keyFocus,
+            widthScale = keyboardWidth / 578.dp,
             modifier = modifier,
             historyFocus = historyFocus.takeUnless { recentRows.isNullOrEmpty() },
         )
@@ -173,11 +185,11 @@ fun SearchScreen(nav: NavHostController) {
             },
     ) {
         if (television) {
-            Column(Modifier.width(560.dp)) {
+            Column(Modifier.width(keyboardWidth)) {
                 Box(queryBackground(Modifier.fillMaxWidth()), contentAlignment = Alignment.CenterStart) {
                     Text(
-                        if (query.isEmpty()) QUERY_HINT else "$query▏",
-                        style = MaterialTheme.typography.headlineSmall,
+                        if (query.isNotEmpty()) "$query▏" else if (keyboardWidth < 455.dp) "Название…" else QUERY_HINT,
+                        style = if (keyboardWidth < 455.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                         color = if (query.isEmpty()) Palette.TextDim else Palette.Text,
                         maxLines = 1,
                     )
@@ -208,10 +220,10 @@ fun SearchScreen(nav: NavHostController) {
                     )
                 }
             }
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(if (screenWidth < 1080.dp) 20.dp else 32.dp))
         }
         BoxWithConstraints(Modifier.weight(1f)) {
-            val columns = if (television) 5 else ((maxWidth + 24.dp) / (120.dp + 24.dp)).toInt().coerceIn(2, 5)
+            val columns = ((maxWidth - endPadding + 24.dp) / (120.dp + 24.dp)).toInt().coerceIn(2, 5)
             Column(Modifier.fillMaxSize()) {
                 if (!television) {
                     Row(
@@ -312,6 +324,14 @@ fun SearchScreen(nav: NavHostController) {
                                 modifier = Modifier.padding(end = endPadding),
                             )
                         }
+                        FilmSearchAction(
+                            r.query, r.items,
+                            onOpen = {
+                                if (television) nav.openDetail(it, container, r.query, r.type)
+                                else nav.openDetail(it, container)
+                            },
+                            modifier = Modifier.padding(end = endPadding),
+                        )
                         ContentGrid(
                             items = r.items,
                             state = grid,

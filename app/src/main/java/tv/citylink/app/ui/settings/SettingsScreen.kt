@@ -152,7 +152,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                 }
             }
             if (ai != null) item {
-                SettingRow("AI-обзоры", if (s.showAiReviews) "GigaChat 3 Ultra · кнопка AI включена" else "Кнопка AI скрыта") {
+                SettingRow("AI-обзоры", if (s.showAiReviews) "GigaChat 3 Ultra · обзоры и поиск частей" else "GigaChat выключен") {
                     AiSettingsEntry(ai, s.showAiReviews) { enabled ->
                         vm.update { it.copy(showAiReviews = enabled) }
                     }

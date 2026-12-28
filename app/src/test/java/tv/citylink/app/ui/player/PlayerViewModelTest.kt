@@ -18,6 +18,9 @@ import retrofit2.HttpException
 import retrofit2.Response
 import tv.citylink.app.data.AppSettings
 import tv.citylink.app.data.ContentRepository
+import tv.citylink.app.data.FilmContinuation
+import tv.citylink.app.data.FilmCycle
+import tv.citylink.app.data.FilmPart
 import tv.citylink.app.data.SkipRepository
 import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.api.dto.ContentDto
@@ -73,10 +76,14 @@ class PlayerViewModelTest {
     private val voice = EpisodeVoiceState()
     private val settings = MutableStateFlow(AppSettings())
 
-    private fun TestScope.vm(contentId: Int = 7, episodeId: Int = 1): PlayerViewModel {
+    private fun TestScope.vm(
+        contentId: Int = 7,
+        episodeId: Int = 1,
+        nextFilm: suspend (ContentDto) -> FilmContinuation? = { null },
+    ): PlayerViewModel {
         val vm = PlayerViewModel(
             contentId, episodeId, ContentRepository(api), WatchRepository(api), SkipRepository(api), settings,
-            absolute = { "http://srv" + it }, engine = engine, voice = voice,
+            absolute = { "http://srv" + it }, engine = engine, voice = voice, nextFilm = nextFilm,
         )
         runCurrent()
         return vm
@@ -202,6 +209,58 @@ class PlayerViewModelTest {
         runCurrent()
         assertNull(vm.state.value.countdown)
         assertTrue(vm.state.value.exit)
+    }
+
+    private val continuation = FilmCycle("sample", "Цикл", listOf(
+        FilmPart(101, 2001, "Начало", 1), FilmPart(102, 2005, "Продолжение", 2),
+    )).ordered(false).let { FilmContinuation(it, it.movies.last()) }
+
+    @Test fun filmOfferRequiresConfirmationEvenWithAutoplayAndMultipleVersions() = runTest(main.dispatcher) {
+        settings.value = AppSettings(autoplay = true)
+        api.onContent = { FILM.copy(seasons = listOf(SeasonDto(id = 200, episodes = listOf(ep(5, 0, 0), ep(6, 0, 1))))) }
+        var calls = 0
+        val vm = vm(8, 5) { calls++; continuation }
+        engine.positionMs = engine.durationMs - 12_000
+        vm.tick()
+        runCurrent()
+        assertNull(vm.state.value.continuation)
+        assertEquals(0, calls)
+        engine.listener.onEnded()
+        runCurrent()
+        engine.listener.onEnded()
+        vm.tick()
+        vm.onStop()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(1, calls)
+        assertEquals(continuation, vm.state.value.continuation)
+        assertNull(vm.state.value.countdown)
+        assertFalse(vm.state.value.exit)
+        assertEquals(1, engine.loads.size)
+        assertEquals("progress:5:1500", api.calls.last { it.startsWith("progress:") })
+        vm.onKey(PlayerKey.BACK, repeat = false)
+        runCurrent()
+        assertTrue(vm.state.value.exit)
+        assertEquals(1, engine.loads.size)
+    }
+
+    @Test fun earlyBackDoesNotAskAboutAnotherFilm() = runTest(main.dispatcher) {
+        var asked = false
+        val vm = vm(8, 5) { asked = true; continuation }
+        engine.positionMs = engine.durationMs - 15_000
+        vm.onKey(PlayerKey.BACK, repeat = false)
+        runCurrent()
+        assertFalse(asked)
+        assertTrue(vm.state.value.exit)
+        assertNull(vm.state.value.continuation)
+    }
+
+    @Test fun serialNeverConsultsFilmOrder() = runTest(main.dispatcher) {
+        val vm = vm(7, 2) { error("unexpected film lookup") }
+        engine.listener.onEnded()
+        runCurrent()
+        assertTrue(vm.state.value.exit)
+        assertNull(vm.state.value.continuation)
     }
 
     @Test fun backWithControlsHidesThem() = runTest(main.dispatcher) {
