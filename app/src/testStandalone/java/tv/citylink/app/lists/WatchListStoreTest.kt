@@ -27,18 +27,106 @@ class WatchListStoreTest {
         }
         val up = WatchListStore(reopen())
         val list = up.lists().single()
-        assertEquals(26, list.entries.size)
-        assertEquals(listOf(6311,11179,6235,8103,12558,12596,21150,21002,18890,19741,22499,25078,24092,
-            27159,35212,33763,27718,37007,37860,39434,41183,35212,45720,46275,46754,49533),
-            list.entries.map { it.item.sourceId })
-        assertEquals(listOf(1, 2), list.entries.filter { it.item.title == "Локи" }.map { it.item.season })
-        assertEquals(2023, list.entries[21].item.displayYear)
-        assertTrue(list.entries[11].item.note.contains("титр"))
-        assertTrue(list.entries[12].item.note.contains("титр"))
+        assertEquals(56, list.entries.size)
+        assertEquals("Marvel", list.name)
+        assertEquals(listOf(
+                6311, 11179, 4627, 8063, 5911, 6235, 8103, 10921, 9764, 12558,
+                12596, 21150, 21002, 17799, 18890, 23417, 21912, 19741, 22499, 25078,
+                24092, 26798, 27159, 35212, 33763, 35447, 36395, 34353, 27718, 37007,
+                37860, 36544, 39327, 38301, 39434, 40202, 41183, 35212, 5424, 11707,
+                5426, 6089, 6199, 10176, 12432, 18537, 18964, 20751, 24264, 27548,
+                32546, 44270, 45720, 46275, 46754, 49533,
+            ), list.entries.map { it.item.sourceId })
+        assertEquals(56, list.entries.distinctBy { it.item.key }.size)
+        val loki = list.entries.map { it.item }.filter { it.title == "Локи" }
+        assertEquals(listOf(1, 2), loki.map { it.season })
+        assertEquals(2023, loki.last().displayYear)
+        for (id in listOf(25078, 24092)) {
+            assertTrue(list.entries.single { it.item.sourceId == id }.item.note.contains("титр"))
+        }
+        assertFalse(list.entries.last().item.note.contains("Людей Икс"))
         assertEquals(listOf(8103), list.entries.filter { it.done }.map { it.item.sourceId })
         up.delete(list.id)
         assertTrue(WatchListStore(reopen()).lists().isEmpty())
         assertEquals(9, reopen().read { int("SELECT rating FROM user_library") })
+    }
+
+    private val originalIds = listOf(6311,11179,6235,8103,12558,12596,21150,21002,18890,19741,22499,25078,24092,
+        27159,35212,33763,27718,37007,37860,39434,41183,35212,45720,46275,46754,49533)
+
+    private suspend fun previousInstall(path: String): WatchListStore {
+        val db = LocalDb(JdbcDriver(), path)
+        db.write {
+            exec("DELETE FROM watch_items")
+            exec("UPDATE watch_lists SET name='Marvel · Короткий список'")
+            appendTitles(1, marvelTitles.filter { it.sourceId in originalIds })
+            exec("PRAGMA user_version=4")
+        }
+        return WatchListStore(db)
+    }
+
+    @Test fun expandsInPlacePreservingPlaybackAndCustomNotesOnUpgradeFrom033() = runBlocking {
+        val path = tmp.newFile().path
+        val old = previousInstall(path)
+        val before = old.lists().single()
+        assertEquals(originalIds, before.entries.map { it.item.sourceId })
+        old.setWatched(before.entries[2].id, true)
+        old.start(before.entries[21].id)
+        old.note(before.entries.last().id, "Моя заметка")
+        val personal = old.create("Мой выбор", before.entries.take(2).map { it.item })
+        val savedCopy = old.lists().single { it.id == personal }
+        fun reopen() = WatchListStore(LocalDb(JdbcDriver(),path))
+        val after = reopen().lists()
+        assertEquals(2, after.size)
+        val updated = after.single { it.id == before.id }
+        assertEquals(savedCopy, after.single { it.id == personal })
+        assertEquals("Marvel", updated.name)
+        assertEquals(marvelTitles.map { it.key }, updated.entries.map { it.item.key })
+        assertEquals(before.entries.map { it.id }, updated.entries.filter { it.item.sourceId in originalIds }.map { it.id })
+        assertEquals(before.entries[2].id, updated.entries.single { it.done }.id)
+        assertEquals(before.entries[21].id, updated.resume!!.id)
+        assertEquals("Моя заметка", updated.entries.last().item.note)
+        assertEquals(after, reopen().lists())
+    }
+
+    @Test fun upgradeDoesNotRecreateDeletedListsOrReplacePersonalLists() = runBlocking {
+        for (deleted in listOf(true,false)) {
+            val path = tmp.newFile().path
+            val old = previousInstall(path)
+            if (deleted) old.delete(1) else old.rename(1,"Смотрим с семьёй")
+            old.create("Marvel · Короткий список", marvelTitles.take(1))
+            val before = old.lists()
+            assertEquals(before, WatchListStore(LocalDb(JdbcDriver(),path)).lists())
+        }
+    }
+
+    @Test fun upgradeKeepsCustomOrderAndSkipsRemovedOriginalOrAlreadyAddedTitle() = runBlocking {
+        val path = tmp.newFile().path
+        val old = previousInstall(path)
+        val first = old.lists().single()
+        old.remove(first.entries[2].id)
+        old.move(first.entries[3].id, 0)
+        val extra = ListTitle("video", 989898, "Мой фильм", 2020)
+        old.add(1, listOf(extra, ListTitle("video", 4627, "Железный человек 2",2010,"411924")))
+        val before = old.lists().single()
+        val updated = WatchListStore(LocalDb(JdbcDriver(),path)).lists().single()
+        assertEquals(before.entries.map { it.id }, updated.entries.filter { row -> before.entries.any { it.id == row.id } }.map { it.id })
+        assertFalse(updated.entries.any { it.item.sourceId == 6235 })
+        assertEquals(1, updated.entries.count { it.item.sourceId == 4627 })
+        assertEquals(56, updated.entries.size)
+    }
+
+    @Test fun upgradeKeepsPreviouslyAddedIronManTwoInItsIntendedPosition() = runBlocking {
+        val path = tmp.newFile().path
+        val old = previousInstall(path)
+        old.add(1,listOf(ListTitle("video",4627,"Железный человек 2",2010,"411924")))
+        val id = old.lists().single().entries.last().id
+        old.move(id,2)
+        old.note(id,"Не пропустить титры")
+        val entries = WatchListStore(LocalDb(JdbcDriver(),path)).lists().single().entries
+        assertEquals(marvelTitles.map { it.key },entries.map { it.item.key })
+        assertEquals(id,entries[2].id)
+        assertEquals("Не пропустить титры",entries[2].item.note)
     }
 
     @Test fun editsKeepStableIdsManualFlagsAndIndependentCopies() = runBlocking {
@@ -65,7 +153,7 @@ class WatchListStoreTest {
         assertEquals(1, mine().entries.size)
         assertEquals(1, store.add(id, two))
         assertNotEquals(first, mine().entries.last().id)
-        assertEquals(26, store.lists().single { it.id == marvel.id }.entries.size)
+        assertEquals(56, store.lists().single { it.id == marvel.id }.entries.size)
     }
 
     @Test fun seasonCountsDistinctEpisodesAcrossTranslationsAndResumeStaysInOrder() = runBlocking {
@@ -81,14 +169,15 @@ class WatchListStoreTest {
             id
         }
         suspend fun list() = store.lists().single()
-        val first = list().entries[14]
+        suspend fun loki(season: Int) = list().entries.single { it.item.sourceId == 35212 && it.item.season == season }
+        val first = loki(1)
         store.start(first.id)
         db.write { exec("INSERT INTO episodes_watched(content_id,episode_id,watched_at) VALUES(?,111,1),(?,112,1)",content,content) }
-        assertFalse(list().entries[14].done)
+        assertFalse(loki(1).done)
         assertEquals(first.id,list().resume?.id)
         db.write { exec("INSERT INTO episodes_watched(content_id,episode_id,watched_at) VALUES(?,122,2)",content) }
-        assertTrue(list().entries[14].done)
-        assertFalse(list().entries[21].done)
+        assertTrue(loki(1).done)
+        assertFalse(loki(2).done)
         assertEquals(33763, list().resume?.item?.sourceId)
         assertEquals(33763, list().next(first.id)?.item?.sourceId)
         assertNull(list().next(list().entries.last().id))
@@ -115,7 +204,7 @@ class WatchListStoreTest {
     }
 
     @Test fun changedCatalogIdFollowsAVerifiedMovieWithoutLosingNotesOrResumePosition() = runBlocking {
-        val entry = store.lists().single().entries[11]
+        val entry = store.lists().single().entries.single { it.item.sourceId == 25078 }
         val updated = ContentDto(sourceSite = "video", sourceId = 90000, title = entry.item.title,
             ratingKpId = entry.item.kp, year = entry.item.year, imageHash = "cover")
         db.write { upsertCard(Site.VIDEO, updated, 1) }
@@ -148,7 +237,8 @@ class WatchListStoreTest {
                 VALUES(?,?,?,900,0,?)""", content, ep, sec, time)
         }
         val list = store.lists().single()
-        val step = WatchStep(list.name, 15, 26, list.entries[14], list.entries[15])
+        val i = list.entries.indexOfFirst { it.item.sourceId == 35212 && it.item.season == 1 }
+        val step = WatchStep(list.name, i + 1, list.entries.size, list.entries[i], list.entries[i + 1])
         suspend fun selected() = step.scope(db.read { detail(content)!! })!!.watchProgress
         position(11, 90, 1)
         position(13, 75, 2)

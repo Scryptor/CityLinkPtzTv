@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import tv.citylink.app.data.AiReviews
 import tv.citylink.app.data.FilmOrders
 import tv.citylink.app.data.ReviewRepository
+import tv.citylink.app.data.ListApiControl
 import tv.citylink.app.data.ListDocuments
 import tv.citylink.app.data.WatchLists
 import tv.citylink.app.data.api.CityLinkApi
@@ -19,6 +20,7 @@ interface Backend {
     val okHttp: OkHttpClient
     val api: CityLinkApi
     val reviews: ReviewRepository? get() = null
+    val listApi: ListApiControl? get() = null
     val listDocuments: ListDocuments? get() = null
     val watchLists: WatchLists? get() = null
     val filmOrders: FilmOrders? get() = null

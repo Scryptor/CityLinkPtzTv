@@ -395,7 +395,8 @@ class PlayerViewModel(
                 // ON_STOP не должны заменить его более ранней позицией из движка.
                 engineEpisodeId = null
                 voice.clear(voiceOwner)
-                val listOffer = step?.takeIf { it.next != null }
+                // Пока шёл фильм, с другого устройства могли переставить или удалить следующий пункт.
+                val listOffer = if (step != null) lists?.step(listEntryId)?.takeIf { it.next != null } else null
                 val offer = if (step == null) nextFilm(c) else null
                 if (leaving) return@launch
                 if (offer == null && listOffer == null) requestExit()

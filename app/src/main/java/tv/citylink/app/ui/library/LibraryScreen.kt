@@ -81,7 +81,7 @@ fun LibraryScreen(nav: NavHostController) {
             }
         }
         when {
-            showLists && lists != null -> WatchListPane(lists, container.backend.listDocuments,
+            showLists && lists != null -> WatchListPane(lists, container.backend.listDocuments, access = container.backend.listApi,
                 onEpisode = { nav.navigate(it) }) {
                 nav.navigate(Detail(listEntryId = it.id))
             }

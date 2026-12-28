@@ -142,6 +142,31 @@ class PlayerViewModelTest {
         assertFalse(vm.state.value.exit)
     }
 
+    @Test fun filmEndUsesTheOrderEditedRemotelyWhileWatching() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite = "video", sourceId = 8103)
+        api.onContent = { c }
+        val lists = TestListPlayback(c, null)
+        val vm = vm(8, 5, lists)
+        lists.next = lists.current.copy(id = 98, item = lists.current.item.copy(sourceId = 4627, title = "Железный человек 2"))
+        engine.listener.onEnded()
+        runCurrent()
+        assertEquals(98, vm.state.value.listOffer?.next?.id)
+        assertEquals(1, engine.loads.size)
+    }
+
+    @Test fun removingListWhileWatchingFinishesNormallyWithoutStaleOffer() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite = "video", sourceId = 8103)
+        api.onContent = { c }
+        val lists = TestListPlayback(c, null)
+        val vm = vm(8, 5, lists) { error("Плеер не должен искать другой киноцикл") }
+        lists.removed = true
+        assertFalse(vm.state.value.exit)
+        engine.listener.onEnded()
+        runCurrent()
+        assertNull(vm.state.value.listOffer)
+        assertTrue(vm.state.value.exit)
+    }
+
     @Test fun startsFromSavedPositionWithDirectUrl() = runTest(main.dispatcher) {
         val vm = vm()
         assertEquals("http://s1/hls/1/index.m3u8" to 60_000L, engine.loads.single())

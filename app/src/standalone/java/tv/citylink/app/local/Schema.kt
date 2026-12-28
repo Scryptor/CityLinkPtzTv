@@ -1,5 +1,6 @@
 package tv.citylink.app.local
 
+import tv.citylink.app.lists.expandMarvel
 import tv.citylink.app.lists.seedMarvel
 
 /**
@@ -155,6 +156,8 @@ internal object Schema {
                 UNIQUE(list_id,source_site,source_id,season)
             )""",
         ),
+        // Чтение одной подборки через API и расширение стартового списка на месте.
+        listOf("CREATE INDEX IF NOT EXISTS idx_watch_items_order ON watch_items(list_id,position)"),
     )
 
     val version: Int get() = migrations.size
@@ -165,7 +168,10 @@ internal object Schema {
         tx.exec("BEGIN IMMEDIATE")
         try {
             for (v in current until migrations.size) migrations[v].forEach { tx.exec(it) }
-            if (current < 4) tx.seedMarvel()
+            when {
+                current < 4 -> tx.seedMarvel()
+                current == 4 -> tx.expandMarvel()
+            }
             tx.exec("PRAGMA user_version = ${migrations.size}")
             tx.exec("COMMIT")
         } catch (e: Throwable) {

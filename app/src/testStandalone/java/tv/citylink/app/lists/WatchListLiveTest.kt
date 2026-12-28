@@ -26,8 +26,10 @@ class WatchListLiveTest {
                 val episodes = card.seasons.filter { item.season == null || it.seasonNum == item.season }
                     .flatMap { it.episodes }.filter { it.hlsUrl.isNotBlank() }
                 assertTrue(item.label, episodes.isNotEmpty())
-                if (item.season != null) assertEquals(item.label, (1..6).toSet(), episodes.map { it.episodeNum }.toSet())
-                if (item.sourceId == 33763) assertEquals((1..9).toSet(), episodes.map { it.episodeNum }.toSet())
+                if (item.site == "serial") {
+                    val last = if (item.sourceId == 33763) 9 else 6
+                    assertEquals(item.label, (1..last).toSet(), episodes.map { it.episodeNum }.toSet())
+                }
             }
         }
     }

@@ -24,9 +24,31 @@ class ListImportDocumentTest {
             assertTrue(draft.rows[11].note.contains("титр"))
             assertTrue(draft.rows[12].note.contains("титр"))
             val lists = checkNotNull(backend.watchLists)
-            val expected = lists.lists().first { it.name.startsWith("Marvel") }.entries
-            val imported = draft.rows.map { row -> lists.lookup(row)?.key }
-            assertEquals(expected.map { it.item.key },imported)
+            // Исходный PDF на 26 пунктов не меняется при расширении встроенной подборки.
+            val originalIds = listOf(6311,11179,6235,8103,12558,12596,21150,21002,18890,19741,22499,
+                25078,24092,27159,35212,33763,27718,37007,37860,39434,41183,35212,45720,46275,46754,49533)
+            val expected = originalIds.mapIndexed { index, id ->
+                Triple(if (id == 35212 || id == 33763) "serial" else "video", id, draft.rows[index].season)
+            }
+            assertEquals(expected, draft.rows.map { row -> lists.lookup(row)?.key })
+        }
+    }
+
+    @Test fun importExpandedTextWithSeasonsAndNotes() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
+        val file = app.filesDir.resolve("test-marvel-56.txt")
+        assumeTrue(file.exists())
+        runBlocking {
+            val backend = app.container.backend
+            val draft = parseListText(checkNotNull(backend.listDocuments).text(file.readBytes()))
+            assertEquals("Marvel", draft.name)
+            assertEquals(56, draft.rows.size)
+            val lists = checkNotNull(backend.watchLists)
+            val expected = lists.lists().single { it.name == draft.name }.entries.map { it.item }
+            val imported = draft.rows.map { row -> checkNotNull(lists.lookup(row)) { row.label } }
+            assertEquals(expected.map { it.key }, imported.map { it.key })
+            assertEquals(expected.map { it.note }, imported.map { it.note })
+            assertEquals(expected.map { it.displayYear }, imported.map { it.displayYear })
         }
     }
 }

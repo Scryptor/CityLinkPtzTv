@@ -15,6 +15,8 @@ import tv.citylink.app.films.FilmOrderRepository
 import tv.citylink.app.films.LocalFilmOrders
 import tv.citylink.app.lists.LocalListDocuments
 import tv.citylink.app.lists.LocalWatchLists
+import tv.citylink.app.lists.api.ListApi
+import tv.citylink.app.lists.api.ListLanController
 import tv.citylink.app.local.Clock
 import tv.citylink.app.local.KareliaClient
 import tv.citylink.app.local.KareliaReviewSource
@@ -61,6 +63,9 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     override val api = LocalApi(db, sync, interactive, clock)
     override val listDocuments by lazy { LocalListDocuments(context) }
     override val watchLists by lazy { LocalWatchLists(db, api, interactive) }
+    override val listApi = ListLanController(context, scope) { changed ->
+        ListApi(db, watchLists, interactive, changed)
+    }
     override val description: String = "автономно · karelia.pro"
     override val imageCacheBytes: Long = 2L * 1024 * 1024 * 1024
     override val dataChanged: Flow<Unit> = sync.changed
@@ -75,7 +80,10 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     override fun absolute(path: String): String = path
 
     override fun start() {
-        ProcessLifecycleOwner.get().lifecycle.addObserver(SyncScheduler(sync, scope, clock))
+        ProcessLifecycleOwner.get().lifecycle.apply {
+            addObserver(SyncScheduler(sync, scope, clock))
+            addObserver(listApi)
+        }
     }
 
     private companion object { const val DB_NAME = "citylink.db" }

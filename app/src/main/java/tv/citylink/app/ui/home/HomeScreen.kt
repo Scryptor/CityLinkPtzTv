@@ -74,7 +74,8 @@ fun HomeScreen(nav: NavHostController) {
     var dismissTarget by remember { mutableStateOf<ContentDto?>(null) }
 
     var activeLists by remember { mutableStateOf<List<WatchList>?>(null) }
-    LaunchedEffect(Unit) {
+    val listVersion = container.backend.listApi?.changes?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(listVersion) {
         activeLists = listOperation({}) {
             container.backend.watchLists?.lists()?.filter { it.lastId != null && it.resume != null }
         }.orEmpty()
