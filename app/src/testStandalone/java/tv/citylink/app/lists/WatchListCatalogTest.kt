@@ -74,6 +74,31 @@ class WatchListCatalogTest {
         assertEquals(1, env.karelia.count("serial/ajax/search"))
     }
 
+    @Test fun adjacentSeasonsShareOneInitialDownloadWhenTheirEpisodeRowsAppear() = runBlocking {
+        val title = ListTitle("serial", 48895, "Грех", 2026, "123")
+        val started = CompletableDeferred<Unit>()
+        env.karelia.routes = { _, path, _ ->
+            when (path) {
+                "ajax/filelist/48895" -> {
+                    started.complete(Unit)
+                    json(fixture("filelist.json")).setBodyDelay(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                "ajax/video/48895" -> json("""{"video":{"id":48895,"title":"Грех","year":2026,"filesCount":6,"kinopoiskId":"123"}}""")
+                else -> null
+            }
+        }
+        env.db.write {
+            upsertCard(Site.SERIAL, ContentDto(sourceId = title.sourceId, title = title.title, year = 2026,
+                ratingKpId = "123", filesCount = 6),env.clock.now())
+        }
+        val first = async { lists.open(title.copy(season = 1)) }
+        withTimeout(3000) { started.await() }
+        val second = async { lists.open(title.copy(season = 2)) }
+        assertNotNull(first.await())
+        assertNotNull(second.await())
+        assertEquals(1,env.karelia.count("serial/ajax/filelist"))
+    }
+
     @Test fun refreshesExactlyOnceWhenNewlyAddedSeasonIsMissingInAFreshCache() = runBlocking {
         val item = ListTitle("serial", 48895, "Грех", 2026, "123", season = 2)
         env.karelia.routes = { _, path, _ ->

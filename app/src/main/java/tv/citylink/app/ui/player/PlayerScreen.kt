@@ -33,6 +33,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import kotlinx.coroutines.delay
@@ -134,9 +135,11 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
     if (step != null && !state.exit) {
         NextListDialog(step, vm::requestExit) { nextId, play ->
             if (nav.currentBackStackEntry == entry) {
-                // Не накапливаем в стеке 26 карточек при последовательном просмотре.
+                // При запуске серии прямо из списка под плеером нет карточки.
+                val fromDetail = nav.previousBackStackEntry?.destination?.hasRoute<Detail>() == true
                 nav.navigate(Detail(listEntryId = nextId, playListItem = play)) {
-                    popUpTo<Detail> { inclusive = true }
+                    if (fromDetail) popUpTo<Detail> { inclusive = true }
+                    else popUpTo<Player> { inclusive = true }
                 }
             }
         }

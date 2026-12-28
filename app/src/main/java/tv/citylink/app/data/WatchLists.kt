@@ -21,6 +21,19 @@ data class ListTitle(
     }
     val key get() = Triple(site, sourceId, season)
 
+    /** Ограничиваем сам набор серий, включая автопереход, голос и панель плеера. */
+    fun scope(card: ContentDto): ContentDto? {
+        if (!matches(card)) return null
+        val selectedNumber = season ?: return card
+        val selected = card.seasons.firstOrNull { it.seasonNum == selectedNumber && it.episodes.isNotEmpty() } ?: return null
+        val progress = card.watchProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
+            ?: selected.latestProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
+            ?: selected.episodes.firstOrNull { it.positionSec > 0 }?.let {
+                WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec, seasonNum = selectedNumber, episodeNum = it.episodeNum)
+            }
+        return card.copy(seasons = listOf(selected.copy(latestProgress = null)), watchProgress = progress)
+    }
+
     fun matches(card: ContentDto): Boolean {
         if (card.sourceSite != site || card.sourceId <= 0) return false
         if (year > 0 && card.year > 0 && year != card.year) return false
@@ -57,18 +70,7 @@ data class WatchStep(
     val current: WatchEntry,
     val next: WatchEntry?,
 ) {
-    /** Ограничиваем сам набор серий, включая автопереход, голос и панель плеера. */
-    fun scope(card: ContentDto): ContentDto? {
-        if (!current.item.matches(card)) return null
-        val season = current.item.season ?: return card
-        val selected = card.seasons.firstOrNull { it.seasonNum == season && it.episodes.isNotEmpty() } ?: return null
-        val progress = card.watchProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
-            ?: selected.latestProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
-            ?: selected.episodes.firstOrNull { it.positionSec > 0 }?.let {
-                WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec, seasonNum = season, episodeNum = it.episodeNum)
-            }
-        return card.copy(seasons = listOf(selected.copy(latestProgress = null)), watchProgress = progress)
-    }
+    fun scope(card: ContentDto): ContentDto? = current.item.scope(card)
 }
 
 interface ListPlayback {

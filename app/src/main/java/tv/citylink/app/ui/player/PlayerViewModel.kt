@@ -194,9 +194,11 @@ class PlayerViewModel(
                     step = lists?.step(listEntryId)
                     step?.scope(r.value) ?: return fail("Пункт списка недоступен")
                 } else r.value
-                val ep = EpisodeLogic.ordered(card).firstOrNull { it.id == startEpisodeId }
-                    ?: EpisodeLogic.firstToPlay(card)
-                if (ep == null) return fail("Нет видео")
+                val selected = EpisodeLogic.ordered(card).firstOrNull { it.id == startEpisodeId }
+                if (listEntryId > 0 && startEpisodeId > 0 && selected == null) {
+                    return fail("Выбранное видео больше недоступно. Откройте список ещё раз.")
+                }
+                val ep = selected ?: EpisodeLogic.firstToPlay(card) ?: return fail("Нет видео")
                 content = card
                 if (step != null) lists?.start(listEntryId)
                 playEpisode(ep, resume = true)

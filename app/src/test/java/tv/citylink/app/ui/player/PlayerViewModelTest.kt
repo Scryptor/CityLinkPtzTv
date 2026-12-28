@@ -91,6 +91,16 @@ class PlayerViewModelTest {
         return vm
     }
 
+    @Test fun missingEpisodeFromTheListDoesNotStartADifferentOne() = runTest(main.dispatcher) {
+        val c = SERIES.copy(sourceSite = "serial", sourceId = 35212)
+        api.onContent = { c }
+        val lists = TestListPlayback(c,1)
+        val vm = vm(episodeId = 999, lists = lists)
+        assertTrue(engine.loads.isEmpty())
+        assertNull(lists.started)
+        assertTrue(vm.state.value.error != null)
+    }
+
     @Test fun endOfListedSeasonOffersNextListItemNotTheNextSeason() = runTest(main.dispatcher) {
         val c = SERIES.copy(sourceSite="serial", sourceId=35212, seasons=SERIES.seasons +
             SeasonDto(id=102,seasonNum=2,episodes=listOf(ep(3,2,1))))

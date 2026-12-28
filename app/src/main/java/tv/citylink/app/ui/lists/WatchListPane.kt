@@ -33,6 +33,7 @@ import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.home.ConfirmDialog
+import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 
@@ -43,12 +44,14 @@ internal fun WatchListPane(
     service: WatchLists,
     documents: ListDocuments?,
     initialListId: Int = 0,
+    onEpisode: (Player) -> Unit,
     onOpen: (WatchEntry) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<List<WatchList>?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(initialListId) }
     var last by rememberSaveable { mutableIntStateOf(0) }
+    var lastEpisode by rememberSaveable { mutableIntStateOf(0) }
     var focus by remember { mutableStateOf<Int?>(last) }
     var edit by remember { mutableStateOf<Edit?>(null) }
     var subject by remember { mutableStateOf<WatchEntry?>(null) }
@@ -88,6 +91,7 @@ internal fun WatchListPane(
         if (movingTo != null) return
         selected = id
         last = 0
+        lastEpisode = 0
         focus = 0
     }
     val list = active
@@ -157,11 +161,25 @@ internal fun WatchListPane(
                             add(movingTo!!.coerceIn(0,size),entry)
                         } else list.entries
                         EntryRows(
-                            rows, list.resume?.id, movingTo, focus, { focus = null },
-                            open = { row -> if (!saving && movingTo == null) { last = row.id; onOpen(row) } },
+                            rows, list.resume?.id, movingTo, focus, { focus = null }, service, lastEpisode,
+                            play = { player ->
+                                if (!saving && movingTo == null) {
+                                    last = player.listEntryId
+                                    lastEpisode = player.episodeId
+                                    onEpisode(player)
+                                }
+                            },
+                            open = { row ->
+                                if (!saving && movingTo == null) {
+                                    last = row.id
+                                    lastEpisode = 0
+                                    onOpen(row)
+                                }
+                            },
                             actions = { row ->
                                 if (!saving && movingTo == null) {
                                     last = row.id
+                                    lastEpisode = 0
                                     subject = row
                                     edit = Edit.ACTIONS
                                 }
@@ -243,6 +261,7 @@ private fun MoveBar(position: Int, size: Int, move: (Int) -> Unit, finish: (Bool
 @Composable
 private fun EntryRows(
     rows: List<WatchEntry>, resume: Int?, movingTo: Int?, focus: Int?, focused: () -> Unit,
+    service: WatchLists, lastEpisode: Int, play: (Player) -> Unit,
     open: (WatchEntry) -> Unit, actions: (WatchEntry) -> Unit,
 ) {
     val scroll = rememberLazyListState()
@@ -261,9 +280,8 @@ private fun EntryRows(
         contentPadding = PaddingValues(bottom = 28.dp)) {
         itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
             val more = { actions(row) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ListTile({ open(row) }, Modifier.weight(1f)
-                    .then(if (index == toFocus) Modifier.focusRequester(target) else Modifier),
+            val heading: @Composable (Modifier) -> Unit = { modifier ->
+                ListTile({ open(row) }, modifier.then(if (index == toFocus) Modifier.focusRequester(target) else Modifier),
                     selected = if (movingTo != null) movingTo == index else row.id == resume,
                     onLongClick = more) {
                     Text((index+1).toString(), Modifier.width(27.dp), style = MaterialTheme.typography.titleMedium)
@@ -275,6 +293,13 @@ private fun EntryRows(
                     row.item.displayYear.takeIf { it > 0 }?.let { Text("$it", style = MaterialTheme.typography.bodyMedium) }
                     if (row.done) Icon(Icons.Default.Check, "Просмотрено", Modifier.size(18.dp))
                     else if (row.id == resume && movingTo == null) Text("Далее", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f)) {
+                    if (row.item.site != "video" && movingTo == null) {
+                        SeriesInList(row, service, if (focus == row.id) lastEpisode else 0, play, heading)
+                    } else heading(Modifier)
                 }
                 ListTile(more, Modifier.width(48.dp)) {
                     Icon(Icons.Default.MoreHoriz, "Действия · ${row.item.label}", Modifier.size(22.dp))

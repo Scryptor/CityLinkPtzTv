@@ -30,6 +30,10 @@ object EpisodeLogic {
         return EpKey(seasonNum, episodeNum, if (episodeNum == 0 || hasYearInsteadOfNumber) id else 0)
     }
 
+    /** Группировка по тем же ключам, что используются при переходе к следующей серии. */
+    internal fun versions(c: ContentDto): Collection<List<EpisodeDto>> =
+        ordered(c).groupBy { it.key(c) }.values
+
     /** Серия для кнопки «Смотреть»: из прогресса → первая непросмотренная (в любой озвучке) → первая. */
     fun firstToPlay(c: ContentDto): EpisodeDto? {
         val all = ordered(c)

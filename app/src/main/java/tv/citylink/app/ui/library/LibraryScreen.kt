@@ -81,7 +81,8 @@ fun LibraryScreen(nav: NavHostController) {
             }
         }
         when {
-            showLists && lists != null -> WatchListPane(lists, container.backend.listDocuments) {
+            showLists && lists != null -> WatchListPane(lists, container.backend.listDocuments,
+                onEpisode = { nav.navigate(it) }) {
                 nav.navigate(Detail(listEntryId = it.id))
             }
             state.error != null -> ErrorState(state.error!!, onRetry = vm::retry)

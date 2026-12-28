@@ -138,7 +138,7 @@ class WatchListUiTest {
                     val holder = rememberSaveableStateHolder()
                     if (card == null) {
                         holder.SaveableStateProvider("library") {
-                            WatchListPane(service, backend.listDocuments, initialListId = id) { card = it }
+                            WatchListPane(service, backend.listDocuments, initialListId = id, onEpisode = { fail() }) { card = it }
                         }
                     } else {
                         BackHandler { card = null }
@@ -222,7 +222,7 @@ class WatchListUiTest {
         try {
             compose.setContent {
                 CityLinkTheme {
-                    if (chosen == null) WatchListPane(service,backend.listDocuments,initialListId=id) { chosen=it }
+                    if (chosen == null) WatchListPane(service,backend.listDocuments,initialListId=id, onEpisode = { fail() }) { chosen=it }
                 }
             }
             waitFor(hasText(first.title) and isFocused())

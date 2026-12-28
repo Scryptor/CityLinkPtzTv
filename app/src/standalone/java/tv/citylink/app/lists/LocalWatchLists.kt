@@ -1,5 +1,7 @@
 package tv.citylink.app.lists
 
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import tv.citylink.app.data.ImportRow
 import tv.citylink.app.data.ListTitle
 import tv.citylink.app.data.WatchLists
@@ -63,8 +65,27 @@ internal class LocalWatchLists(
         }.map { it.season }.distinct().sorted()
     }
 
-    /** Не создаём в библиотеке фиктивных карточек. Даже после обновления метаданных сверяем ID. */
+    // Соседние сезоны и карточка могут одновременно запросить первую загрузку одного сериала.
+    // Ждём записи в SQLite, затем каждый пункт проверяет наличие своего сезона.
+    private val opening = ConcurrentHashMap<Pair<String, Int>, CompletableDeferred<Unit>>()
+
     override suspend fun open(item: ListTitle): ContentDto? {
+        val key = item.site to item.sourceId
+        val done = CompletableDeferred<Unit>()
+        while (true) {
+            val current = opening.putIfAbsent(key, done) ?: break
+            current.await()
+        }
+        return try {
+            loadCard(item)
+        } finally {
+            opening.remove(key, done)
+            done.complete(Unit)
+        }
+    }
+
+    /** Не создаём в библиотеке фиктивных карточек. Даже после обновления метаданных сверяем ID. */
+    private suspend fun loadCard(item: ListTitle): ContentDto? {
         val site = Site.of(item.site) ?: return null
         val localId = db.read {
             int("SELECT id FROM content WHERE source_site=? AND source_id=?", item.site, item.sourceId)
