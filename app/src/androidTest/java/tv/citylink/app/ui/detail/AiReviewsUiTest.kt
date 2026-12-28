@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.*
 import org.junit.Rule
@@ -32,14 +33,14 @@ class AiReviewsUiTest {
     private val requests = mutableListOf<Boolean>()
     private var reply: suspend () -> AiSummary = { summary }
 
-    private fun open() {
+    private fun open(pending: AiStage = AiStage.WRITING) {
         val repo = object : AiReviews {
             override suspend fun hasKey() = true
             override suspend fun checkKey() {}
             override suspend fun configure(key: String) {}
             override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
                 requests.add(refresh)
-                stage(AiStage.WRITING)
+                stage(pending)
                 return reply()
             }
         }
@@ -109,6 +110,34 @@ class AiReviewsUiTest {
         compose.onNodeWithText("Сопоставляем мнения…").assertIsDisplayed()
         compose.onNodeWithContentDescription("Закрыть AI").performClick()
         compose.runOnIdle { assertTrue(cancelled) }
+    }
+
+    @Test fun closeDuringAutomaticRetryCancelsThePendingReview() {
+        var cancelled = false
+        reply = { try { awaitCancellation() } finally { cancelled = true } }
+        open(AiStage.RETRYING)
+        compose.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(cancelled) }
+    }
+
+    @Test fun anotherSampleShowsProgressAndLeavesManualRetryAvailableAfterRefusal() {
+        val pending = CompletableDeferred<AiSummary>()
+        reply = { pending.await() }
+        open(AiStage.RETRYING)
+        compose.onNodeWithText("Готовим обзор по другим отзывам…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Повторить").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Закрыть AI").assertIsFocused()
+
+        val message = "Фильтр GigaChat отклонил обе подборки отзывов. Обзор пока недоступен."
+        pending.completeExceptionally(AiReviewError(message))
+        compose.waitForIdle()
+        compose.onNodeWithText(message).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Повторить").assertIsFocused()
+        reply = { summary }
+        compose.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText(summary.paragraphs.first()).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(false, true), requests) }
     }
 
     @Test fun unconfiguredHasPrivateSetup() {

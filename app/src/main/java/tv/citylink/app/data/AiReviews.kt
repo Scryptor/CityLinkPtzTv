@@ -9,7 +9,7 @@ data class AiSummary(
     val sources: List<String>,
 )
 
-enum class AiStage { SEARCHING, WRITING }
+enum class AiStage { SEARCHING, WRITING, RETRYING }
 
 open class AiReviewError(val explanation: String, val needsKey: Boolean = false) : Exception(explanation)
 

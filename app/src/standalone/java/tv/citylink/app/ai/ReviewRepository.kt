@@ -140,7 +140,7 @@ internal class ReviewRepository(
                     throw AiReviewError(reason)
                 }
                 stage(AiStage.WRITING)
-                val review = withContext(Dispatchers.Default) { ai.write(key, work, found.opinions, found.ending) }
+                val review = ai.write(key, work, found.opinions, found.ending) { stage(AiStage.RETRYING) }
                 cache[id] = now() to review
                 if (cache.size > 60) cache.remove(cache.keys.first())
                 review

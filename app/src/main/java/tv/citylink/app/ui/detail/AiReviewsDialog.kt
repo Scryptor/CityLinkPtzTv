@@ -160,8 +160,12 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                         }
                         failure != null -> Text(failure.explanation, color = Palette.Text, style = MaterialTheme.typography.titleLarge)
                         else -> {
-                            Text(if (stage == AiStage.SEARCHING) "Ищем отзывы в интернете…" else "Сопоставляем мнения…",
-                                color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+                            val status = when (stage) {
+                                AiStage.SEARCHING -> "Ищем отзывы в интернете…"
+                                AiStage.WRITING -> "Сопоставляем мнения…"
+                                AiStage.RETRYING -> "Готовим обзор по другим отзывам…"
+                            }
+                            Text(status, color = Palette.Text, style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.height(22.dp))
                             for (portion in listOf(.98f, .93f, .72f)) {
                                 SkeletonBox(Modifier.fillMaxWidth(portion).height(16.dp))

@@ -24,6 +24,7 @@ import java.text.Normalizer
 internal data class Opinion(val site: String, val by: String, val critic: Boolean, val text: String)
 
 internal const val MIN_OPINIONS = 3
+internal const val MAX_OPINIONS_PER_REQUEST = 16
 private const val TARGET_OPINIONS = 6
 
 private val separators = Regex("[^\\p{L}\\p{N}]+")
@@ -302,7 +303,8 @@ internal fun balance(batches: List<List<Opinion>>, series: Boolean = false): Lis
         if (!seen.add(opinion.text.normal().take(95))) continue
         authors.add(author)
         out.add(opinion)
-        if (out.size == 16) return out
+        // Обе подборки проходят общую проверку авторов и дубликатов.
+        if (out.size == MAX_OPINIONS_PER_REQUEST * 2) return out
     }
     return out
 }

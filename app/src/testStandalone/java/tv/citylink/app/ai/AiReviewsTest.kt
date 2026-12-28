@@ -200,7 +200,7 @@ class AiReviewsTest {
     @Test fun retriesOnceWhenOnlyOneAvailableSiteWasUsed() {
         MockWebServer().use { server ->
             server.start()
-            val mix = opinions + opinions.first().copy(site = "Критиканство", by = "Рецензент")
+            val mix = opinions + opinions.first().copy(site = "Критиканство", by = "Рецензент", text = detail)
             server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
             server.enqueue(MockResponse().setBody(completion("1,2,3")))
             server.enqueue(MockResponse().setBody(completion("1,2,5")))
@@ -209,7 +209,7 @@ class AiReviewsTest {
             assertEquals(listOf("Критиканство", "MyShows"), result.sources)
             assertEquals(3, server.requestCount)
             server.takeRequest()
-            assertTrue(server.takeRequest().body.readUtf8().contains("Критиканство — 9"))
+            assertTrue(server.takeRequest().body.readUtf8().contains("Критиканство — 6"))
             val retry = server.takeRequest().body.readUtf8()
             assertTrue(retry.contains("Критиканство — 1 / MyShows — 2,3,4,5."))
             assertFalse(retry.contains("Отзыв номер 5."))
@@ -233,7 +233,7 @@ class AiReviewsTest {
         }
     }
 
-    @Test fun retriesOneTransientServiceErrorOnlyAndNeverRetriesQuotaOrModeration() {
+    @Test fun retriesOneTransientServiceErrorOnlyAndNeverRetriesQuota() {
         MockWebServer().use { server ->
             server.start()
             val client = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
@@ -243,14 +243,11 @@ class AiReviewsTest {
             assertEquals(3, runBlocking { client.write("test", work, opinions) }.opinions)
             assertEquals(3, server.requestCount)
             listOf(503, 503, 429).forEach { server.enqueue(MockResponse().setResponseCode(it)) }
-            server.enqueue(MockResponse().setBody(completion(finish = "blacklist")))
             for (expected in listOf(503, 429)) {
                 val failure = assertThrows(HttpFailure::class.java) { runBlocking { client.write("test", work, opinions) } }
                 assertEquals(expected, failure.status)
             }
-            val blocked = assertThrows(AiReviewError::class.java) { runBlocking { client.write("test", work, opinions) } }
-            assertTrue(blocked.explanation.contains("GigaChat"))
-            assertEquals(7, server.requestCount)
+            assertEquals(6, server.requestCount)
         }
     }
 

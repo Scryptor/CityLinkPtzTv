@@ -1,6 +1,8 @@
 package tv.citylink.app.ai
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
@@ -104,6 +106,7 @@ private data class Digest(
 )
 
 private class RejectedSummary(reason: String) : AiReviewError(reason)
+private class FilteredSummary : AiReviewError("Фильтр GigaChat отклонил запрос на обзор. Попробуйте позже.")
 
 private val reference = Regex(
     """\s*[(\[]\s*(?:(?:отзыв(?:ы|а|ов)?|мнени[ея]|источники?)\s*)?№?\s*\d{1,2}(?:\s*(?:[,;]|и)\s*№?\s*\d{1,2})*\s*[)\]]""",
@@ -154,7 +157,7 @@ internal fun readSummary(
     val response = ApiJson.parseToJsonElement(raw).jsonObject.getValue("choices").jsonArray.first().jsonObject
     when (response["finish_reason"]?.jsonPrimitive?.content) {
         "stop" -> Unit
-        "blacklist" -> throw AiReviewError("GigaChat не смог обработать эти отзывы.")
+        "blacklist" -> throw FilteredSummary()
         "length" -> throw RejectedSummary("GigaChat не завершил обзор. Попробуйте ещё раз.")
         else -> throw AiReviewError("GigaChat не завершил обзор. Попробуйте ещё раз.")
     }
@@ -231,36 +234,74 @@ internal class GigaReviews(
         return checkNotNull(token).access_token
     }
 
-    suspend fun complete(key: String, request: JsonObject): String {
-        val payload = request.toString().toRequestBody("application/json".toMediaType())
-        suspend fun send(): String {
-            val req = Request.Builder().url(chat)
-                .header("Authorization", "Bearer ${authorize(key)}")
-                .post(payload).build()
-            return http.readText(req, 65_536)
-        }
-        return try {
-            send()
-        } catch (e: HttpFailure) {
-            when (e.status) {
-                401 -> clear()
-                500, 502, 503, 504 -> delay(600)
-                else -> throw e
-            }
-            send()
+    private suspend fun send(key: String, request: JsonObject): String {
+        val req = Request.Builder().url(chat)
+            .header("Authorization", "Bearer ${authorize(key)}")
+            .post(request.toString().toRequestBody("application/json".toMediaType())).build()
+        return http.readText(req, 65_536)
+    }
+
+    private suspend fun prepareRetry(error: HttpFailure) {
+        when (error.status) {
+            401 -> clear()
+            500, 502, 503, 504 -> delay(600)
+            else -> throw error
         }
     }
 
-    suspend fun write(key: String, work: Work, opinions: List<Opinion>, ending: EndingNote? = null): AiSummary {
-        val sites = opinions.groupBy { it.site }.values
+    suspend fun complete(key: String, request: JsonObject): String = try {
+        send(key, request)
+    } catch (error: HttpFailure) {
+        prepareRetry(error)
+        send(key, request)
+    }
+
+    suspend fun write(
+        key: String,
+        work: Work,
+        opinions: List<Opinion>,
+        ending: EndingNote? = null,
+        onRetry: () -> Unit = {},
+    ): AiSummary {
+        suspend fun generate(rows: List<Opinion>, edit: Boolean = false) = withContext(Dispatchers.Default) {
+            val raw = send(key, reviewRequest(work, rows, retry = edit))
+            readSummary(raw, rows, ending, work.premise)
+        }
+
+        val (primary, other) = reviewBatches(opinions)
+        val sites = primary.groupBy { it.site }.values
         val grouped = sites.flatten()
-        val raw = complete(key, reviewRequest(work, grouped))
+        // Один повтор на весь обзор. Ошибки второй генерации сразу передаём в интерфейс.
         return try {
-            readSummary(raw, grouped, ending, work.premise)
+            generate(grouped)
+        } catch (error: HttpFailure) {
+            prepareRetry(error)
+            generate(grouped)
+        } catch (_: FilteredSummary) {
+            if (other.isEmpty()) throw AiReviewError(
+                "Фильтр GigaChat отклонил запрос. Для новой подборки не хватило отзывов других авторов."
+            )
+            onRetry()
+            try {
+                generate(other)
+            } catch (_: FilteredSummary) {
+                throw AiReviewError("Фильтр GigaChat отклонил обе подборки отзывов. Обзор пока недоступен.")
+            }
         } catch (_: RejectedSummary) {
             // Уменьшаем долю доминирующей площадки и заново нумеруем выборку для проверки ответа.
             val sample = if (sites.size > 1) sites.reversed().flatMap { it.take(4) } else grouped.reversed().take(8)
-            readSummary(complete(key, reviewRequest(work, sample, retry = true)), sample, ending, work.premise)
+            generate(sample, edit = true)
         }
     }
+}
+
+/** balance уже исключил дубли авторов и текстов. Сохраняем первые отзывы с разных
+ * площадок для основного запроса, для второго берём другие мнения с тех же площадок. */
+private fun reviewBatches(rows: List<Opinion>): Pair<List<Opinion>, List<Opinion>> {
+    if (rows.size < 2 * MIN_OPINIONS) return rows to emptyList()
+    val reserve = maxOf(MIN_OPINIONS, rows.size / 3, rows.size - MAX_OPINIONS_PER_REQUEST)
+    val first = rows.distinctBy { it.site }.take(rows.size - reserve)
+    val available = rows.asReversed().filterNot { it in first }
+    val other = (available.distinctBy { it.site } + available).distinct().take(reserve).toSet()
+    return rows.partition { it !in other }
 }
