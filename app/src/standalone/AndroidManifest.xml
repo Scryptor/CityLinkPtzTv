@@ -8,7 +8,7 @@
         android:required="false"
         tools:replace="android:required" />
 
-    <application>
+    <application android:networkSecurityConfig="@xml/ai_network_security">
         <activity android:name=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

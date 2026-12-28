@@ -250,7 +250,7 @@ internal fun ReviewsDialog(
 }
 
 @Composable
-private fun HeaderButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun HeaderButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick, modifier = modifier.size(46.dp).onTouchClick(onClick),
         shape = ClickableSurfaceDefaults.shape(CircleShape),

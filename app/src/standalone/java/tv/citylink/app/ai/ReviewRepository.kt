@@ -1,0 +1,131 @@
+package tv.citylink.app.ai
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import tv.citylink.app.data.AiReviewError
+import tv.citylink.app.data.AiReviews
+import tv.citylink.app.data.AiStage
+import tv.citylink.app.data.AiSummary
+import tv.citylink.app.data.api.dto.ContentDto
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+internal fun createAiReviews(context: Context, http: OkHttpClient): AiReviews {
+    val sites = http.newBuilder().callTimeout(7, TimeUnit.SECONDS).followRedirects(false).build()
+    val giga = http.newBuilder().callTimeout(35, TimeUnit.SECONDS).followRedirects(false)
+        .retryOnConnectionFailure(false).build()
+    return ReviewRepository(ReviewKey(context), OnlineOpinions(sites), GigaReviews(giga))
+}
+
+internal interface KeyAccess {
+    fun exists(): Boolean = read() != null
+    fun read(): String?
+    fun write(value: String)
+}
+
+internal class ReviewRepository(
+    private val keys: KeyAccess,
+    private val web: OnlineOpinions,
+    private val ai: GigaReviews,
+    private val now: () -> Long = System::currentTimeMillis,
+) : AiReviews {
+    private val lock = Mutex()
+    private val cache = linkedMapOf<String, Pair<Long, AiSummary>>()
+
+    override suspend fun hasKey(): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            try { keys.exists() } catch (_: Exception) {
+                throw AiReviewError("Не удалось проверить хранилище ключей.", true)
+            }
+        }
+    }
+
+    private fun savedKey(): String = try { keys.read() } catch (_: Exception) {
+        throw AiReviewError("Не удалось прочитать ключ. Укажите его заново.", true)
+    } ?: throw AiReviewError("Для обзоров нужен личный ключ GigaChat API.", true)
+
+    private suspend fun verify(value: String) {
+        try {
+            ai.checkKey(value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AiReviewError) {
+            throw e
+        } catch (e: HttpFailure) {
+            throw when (e.status) {
+                400, 401, 403 -> AiReviewError("GigaChat отклонил ключ. Проверьте Authorization key для физлиц.", true)
+                429 -> AiReviewError("Слишком много проверок. Повторите через минуту.")
+                else -> AiReviewError("GigaChat временно недоступен. Повторите проверку позже.")
+            }
+        } catch (_: IOException) {
+            throw AiReviewError("Нет связи с GigaChat. Проверьте подключение к интернету.")
+        } catch (_: Exception) {
+            throw AiReviewError("Не удалось проверить ключ. Повторите попытку.")
+        }
+    }
+
+    override suspend fun checkKey() = withContext(Dispatchers.IO) {
+        lock.withLock { verify(savedKey()) }
+    }
+
+    override suspend fun configure(key: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val value = key.trim()
+            if (key.isNotEmpty()) {
+                if (!Regex("[a-zA-Z0-9+/=]{32,1024}").matches(value))
+                    throw AiReviewError("Проверьте ключ авторизации GigaChat.", true)
+                // Запись только после свежей авторизации. Неверный ключ не заменит рабочий.
+                verify(value)
+            } else ai.clear()
+            try {
+                keys.write(value)
+            } catch (_: Exception) {
+                ai.clear()
+                throw AiReviewError("Не удалось изменить ключ на устройстве.", true)
+            }
+            cache.clear()
+        }
+    }
+
+    override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
+        val work = Work(content)
+        val id = "${content.sourceSite}:${content.sourceId}:${work.year}:${work.series}:${work.title}:${work.original}"
+        // У личного тарифа один поток. Повторное открытие дожидается активного запроса.
+        return lock.withLock {
+            val key = withContext(Dispatchers.IO) { savedKey() }
+            cache[id]?.let { (at, summary) ->
+                if (!refresh && now() - at in 0 until 86_400_000L) return@withLock summary
+            }
+            try {
+                stage(AiStage.SEARCHING)
+                val opinions = web.find(work)
+                if (opinions.size < 3) throw tooFew()
+                stage(AiStage.WRITING)
+                val review = withContext(Dispatchers.Default) { ai.write(key, work, opinions) }
+                cache[id] = now() to review
+                if (cache.size > 60) cache.remove(cache.keys.first())
+                review
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AiReviewError) {
+                throw e
+            } catch (e: HttpFailure) {
+                throw when (e.status) {
+                    401, 403 -> AiReviewError("GigaChat отклонил ключ. Проверьте его и доступ к Ultra.", true)
+                    402 -> AiReviewError("Токены GigaChat Ultra закончились.")
+                    429 -> AiReviewError("GigaChat занят. Повторите через минуту.")
+                    else -> AiReviewError("GigaChat временно недоступен. Повторите позже.")
+                }
+            } catch (_: IOException) {
+                throw AiReviewError("Не удалось связаться с GigaChat. Проверьте соединение.")
+            } catch (_: Exception) {
+                throw AiReviewError("Не удалось прочитать ответ. Повторите попытку.")
+            }
+        }
+    }
+}

@@ -28,6 +28,7 @@ data class AppSettings(
     val lastUpdateCheck: Long = 0L,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = true,
+    val showAiReviews: Boolean = true,
 ) {
     companion object {
         const val UI_SCALE_MIN = 50
@@ -51,6 +52,7 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
         val lastUpdateCheck = longPreferencesKey("lastUpdateCheck")
         val autoCheckUpdates = booleanPreferencesKey("autoCheckUpdates")
         val autoDownloadUpdates = booleanPreferencesKey("autoDownloadUpdates")
+        val showAiReviews = booleanPreferencesKey("showAiReviews")
         val lastTvChannel = stringPreferencesKey("lastTvChannel")
         val tvPreview = booleanPreferencesKey("tvPreview")
         fun mono(contentId: Int) = booleanPreferencesKey("mono_$contentId")
@@ -69,6 +71,7 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             lastUpdateCheck = this[K.lastUpdateCheck] ?: d.lastUpdateCheck,
             autoCheckUpdates = this[K.autoCheckUpdates] ?: d.autoCheckUpdates,
             autoDownloadUpdates = this[K.autoDownloadUpdates] ?: d.autoDownloadUpdates,
+            showAiReviews = this[K.showAiReviews] ?: d.showAiReviews,
         )
     }
 
@@ -91,6 +94,7 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             p[K.lastUpdateCheck] = s.lastUpdateCheck
             p[K.autoCheckUpdates] = s.autoCheckUpdates
             p[K.autoDownloadUpdates] = s.autoDownloadUpdates
+            p[K.showAiReviews] = s.showAiReviews
         }
     }
 

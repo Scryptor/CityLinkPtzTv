@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import tv.citylink.app.ai.createAiReviews
 import tv.citylink.app.data.NetworkModule
 import tv.citylink.app.data.ReviewRepository
 import tv.citylink.app.data.api.CityLinkApi
@@ -39,6 +40,7 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
     private val background = KareliaClient(okHttp)
     private val interactive = KareliaClient(okHttp)
 
+    override val aiReviews by lazy { createAiReviews(context, okHttp) }
     override val reviews = ReviewRepository(KareliaReviewSource(
         KareliaClient(okHttp.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()),
     ))

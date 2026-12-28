@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Дополнительный корневой сертификат НУЦ действует только для двух узлов GigaChat. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">ngw.devices.sberbank.ru</domain>
+        <domain includeSubdomains="false">api.giga.chat</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/russian_trusted_root_ca" />
+        </trust-anchors>
+    </domain-config>
+    <!-- Сохранить HTTP для существующих потоков и постеров. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

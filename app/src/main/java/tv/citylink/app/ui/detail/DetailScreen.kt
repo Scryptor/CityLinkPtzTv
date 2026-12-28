@@ -144,6 +144,10 @@ private fun DetailContent(
     val reviews = reviewFeed?.state?.collectAsStateWithLifecycle()?.value
     var showReviews by remember(c.id) { mutableStateOf(false) }
     val reviewsFocus = remember { FocusRequester() }
+    val settings by container.settings.settings.collectAsStateWithLifecycle()
+    val ai = if (settings.showAiReviews) container.backend.aiReviews else null
+    var showAi by remember(c.id) { mutableStateOf(false) }
+    val aiFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reviewFeed) { reviewFeed?.preload() }
     var statusMenu by remember { mutableStateOf(false) }
@@ -178,6 +182,8 @@ private fun DetailContent(
                     reviewCount = reviews?.count,
                     likes = reviews?.likes,
                     reviewsFocus = reviewsFocus,
+                    onAi = if (ai != null) ({ showAi = true }) else null,
+                    aiFocus = aiFocus,
                     onStatus = { statusMenu = true },
                     onRating = vm::setRating,
                     onMono = vm::toggleMono,
@@ -217,6 +223,12 @@ private fun DetailContent(
         }
     }
 
+    if (showAi && ai != null) {
+        AiReviewsDialog(c, ai) {
+            showAi = false
+            scope.launch { aiFocus.requestFocusWhenReady() }
+        }
+    }
     if (showReviews && reviewFeed != null && reviews != null) {
         ReviewsDialog(
             c, container.imageUrl(c.sourceSite, c.imageHash), reviews,
@@ -250,6 +262,8 @@ private fun Hero(
     reviewCount: Int?,
     likes: Int?,
     reviewsFocus: FocusRequester,
+    onAi: (() -> Unit)?,
+    aiFocus: FocusRequester,
     onStatus: () -> Unit,
     onRating: (Int) -> Unit,
     onMono: () -> Unit,
@@ -324,7 +338,12 @@ private fun Hero(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ActionButton("▶  ${state.playLabel}", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(playFocus))
-                if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
+                if (onReviews != null || onAi != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
+                        if (onAi != null) AiButton(onAi, Modifier.focusRequester(aiFocus))
+                    }
+                }
                 ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())
                 ActionButton(if (state.mono) "🔊 Моно: вкл" else "🔊 Моно", onClick = onMono, active = state.mono)
                 if (c.watchProgress != null) ActionButton("✕ Сбросить", onClick = onReset)

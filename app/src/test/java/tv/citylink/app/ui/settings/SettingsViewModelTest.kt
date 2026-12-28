@@ -61,6 +61,17 @@ class SettingsViewModelTest {
         assertTrue(prefs.current().autoCheckUpdates && !prefs.current().autoDownloadUpdates)
     }
 
+    @Test fun hidingAiReviewsSurvivesOtherSettingsAndCanBeUndone() = runTest(main.dispatcher) {
+        val prefs = store(tmp.newFolder().resolve("ai.preferences_pb"))
+        assertTrue(prefs.current().showAiReviews)
+        prefs.update { it.copy(showAiReviews = false) }
+        prefs.update { it.copy(uiScale = 90, autoDownloadUpdates = false) }
+        assertTrue(!prefs.current().showAiReviews)
+        prefs.update { it.copy(showAiReviews = true) }
+        val current = prefs.current()
+        assertTrue(current.showAiReviews && !current.autoDownloadUpdates && current.uiScale == 90)
+    }
+
     @Test fun syncConflictMessage() = runTest(main.dispatcher) {
         api.onSync = { throw HttpException(Response.error<Any>(429, "".toResponseBody())) }
         val vm = SettingsViewModel(store(tmp.newFolder().resolve("s.preferences_pb")), ContentRepository(api), clearImages = {})

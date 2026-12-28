@@ -60,6 +60,7 @@ import tv.citylink.app.update.UpdateControls
 fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
     val container = LocalAppContainer.current
     val backendLabel = container.backend.description
+    val ai = container.backend.aiReviews
     val context = LocalContext.current
     val vm = viewModel {
         SettingsViewModel(
@@ -148,6 +149,13 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                         min = AppSettings.UI_SCALE_MIN, max = AppSettings.UI_SCALE_MAX, step = 5,
                         editing = editingDetailScale, onEditingChange = { editingDetailScale = it },
                     )
+                }
+            }
+            if (ai != null) item {
+                SettingRow("AI-обзоры", if (s.showAiReviews) "GigaChat 3 Ultra · кнопка AI включена" else "Кнопка AI скрыта") {
+                    AiSettingsEntry(ai, s.showAiReviews) { enabled ->
+                        vm.update { it.copy(showAiReviews = enabled) }
+                    }
                 }
             }
             if (container.cameras != null) item {
