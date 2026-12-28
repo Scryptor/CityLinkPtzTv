@@ -6,7 +6,7 @@
 
 В разделе [«Все части»](#все-части-фильма) видно, с какого фильма начать и что включить дальше. [AI-обзор](#ai--стоит-ли-смотреть) поможет решить, стоит ли смотреть фильм или сериал.
 
-**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового в 0.1.31](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v0.1.31) · [Установка](#установка) · [Обновление](#обновление-из-приложения) · [Скриншоты](#скриншоты) · [Сборка](#сборка-из-исходников)
+**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового в 0.1.33](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v0.1.33) · [Установка](#установка) · [Обновление](#обновление-из-приложения) · [Скриншоты](#скриншоты) · [Сборка](#сборка-из-исходников)
 
 ![Главная с открытым меню, фильмом «Интерстеллар» и рядами «Продолжить просмотр» и «Обновления»](screenshots/home.jpg)
 
@@ -367,7 +367,7 @@ adb install -r app-standalone-release.apk
 ./gradlew :app:assembleStandaloneRelease -Pcitylink.appIdSuffix=.custom
 ```
 
-Автообновление с GitHub выключено в отладочных сборках и сборках с другим именем пакета. Для официального релиза нужно увеличить и `citylink.local.versionCode`, и `citylink.local.versionName`, создать стабильный тег вида `v0.1.31` и приложить к релизу `app-standalone-release.apk` вместе с `SHA256SUMS`. Файл контрольных сумм создаётся командой `shasum -a 256 app-standalone-release.apk > SHA256SUMS` в папке с APK.
+Автообновление с GitHub выключено в отладочных сборках и сборках с другим именем пакета. Для официального релиза нужно увеличить и `citylink.local.versionCode`, и `citylink.local.versionName`, создать стабильный тег вида `v0.1.33` и приложить к релизу `app-standalone-release.apk` вместе с `SHA256SUMS`. Файл контрольных сумм создаётся командой `shasum -a 256 app-standalone-release.apk > SHA256SUMS` в папке с APK.
 
 Для проверки состава на живом каталоге запустите `CITYLINK_LIVE_TESTS=1 ./gradlew :app:testStandaloneDebugUnitTest --rerun --tests '*FilmCatalogLiveTest'` из настроенного для сборки проекта. Проверка читает карточки без воспроизведения и не обращается к GigaChat.
 
