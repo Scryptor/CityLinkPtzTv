@@ -57,6 +57,7 @@ interface WatchLists {
     suspend fun setWatched(entryId: Int, done: Boolean)
     suspend fun start(entryId: Int)
     suspend fun open(item: ListTitle): ContentDto?
+    suspend fun lookup(row: ImportRow): ListTitle?
     suspend fun search(query: String): List<ContentDto>
     suspend fun seasons(card: ContentDto): List<Int>
 }

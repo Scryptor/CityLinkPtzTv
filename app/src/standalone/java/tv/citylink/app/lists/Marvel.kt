@@ -7,10 +7,14 @@ import tv.citylink.app.local.Tx
 internal fun Tx.seedMarvel() {
     if (int("SELECT COUNT(*) FROM watch_lists") != 0) return
     val listId = insertList("Marvel · Короткий список")
+    appendTitles(listId, marvelTitles)
+}
+
+internal val marvelTitles by lazy {
     fun film(id: Int, kp: Int, year: Int, title: String, note: String = "") =
         ListTitle("video", id, title, year, kp.toString(), note = note)
     fun loki(season: Int, year: Int) = ListTitle("serial", 35212, "Локи", 2021, "1203039", season, year)
-    appendTitles(listId, listOf(
+    listOf(
         film(6311, 160946, 2011, "Первый мститель"),
         film(11179, 61237, 2008, "Железный человек"),
         film(6235, 258941, 2011, "Тор"),
@@ -40,5 +44,5 @@ internal fun Tx.seedMarvel() {
         film(46754, 1287545, 2025, "Фантастическая четвёрка: Первые шаги"),
         film(49533, 5060245, 2026, "Мстители: Судный день",
             "В каталоге — «Мстители: Доктор Дум». По желанию сначала посмотри «Людей Икс» (2000) и «Людей Икс 2» (2003)."),
-    ))
+    )
 }
