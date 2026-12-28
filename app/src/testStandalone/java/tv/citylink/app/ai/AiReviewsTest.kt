@@ -1,6 +1,10 @@
 package tv.citylink.app.ai
 
 import java.io.IOException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
@@ -169,6 +173,28 @@ class AiReviewsTest {
         }
         assertTrue(error.explanation.contains("мало"))
         assertEquals(listOf(AiStage.SEARCHING), stages)
+    }
+
+    @Test fun authorizationDistinguishesCertificateTlsAndDnsErrorsWithoutLeakingExceptions() {
+        val keys = object : KeyAccess {
+            override fun read() = "test"
+            override fun write(value: String) = error("Keep the current key")
+        }
+        val certificate = SSLHandshakeException("private").apply { initCause(CertificateException("private")) }
+        for ((error, hint) in listOf(
+            certificate to "сертификат",
+            SSLPeerUnverifiedException("private") to "сертификат",
+            SSLHandshakeException("private") to "защищённое соединение",
+            UnknownHostException("private") to "DNS",
+            IOException("private") to "Нет связи",
+        )) {
+            val client = OkHttpClient.Builder().addInterceptor { throw error }.build()
+            val repo = ReviewRepository(keys, OnlineOpinions { error("No search") }, GigaReviews(client))
+            val message = assertThrows(AiReviewError::class.java) { runBlocking { repo.checkKey() } }
+            assertTrue(message.explanation.contains(hint))
+            assertFalse(message.needsKey)
+            assertFalse(message.explanation.contains("private"))
+        }
     }
 
     @Test fun keyManagementChecksOAuthWithoutReadingSitesOrGeneratingAndKeepsWorkingKey() {

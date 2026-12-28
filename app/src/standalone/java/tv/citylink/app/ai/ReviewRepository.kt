@@ -13,7 +13,11 @@ import tv.citylink.app.data.AiStage
 import tv.citylink.app.data.AiSummary
 import tv.citylink.app.data.api.dto.ContentDto
 import java.io.IOException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 internal fun createAiReviews(context: Context, http: OkHttpClient): AiReviews {
     val sites = http.newBuilder().callTimeout(7, TimeUnit.SECONDS).followRedirects(false).build()
@@ -26,6 +30,18 @@ internal interface KeyAccess {
     fun exists(): Boolean = read() != null
     fun read(): String?
     fun write(value: String)
+}
+
+private fun connectionFailure(error: IOException): AiReviewError {
+    val reason = when {
+        error is SSLPeerUnverifiedException || error is SSLException &&
+            generateSequence<Throwable>(error) { it.cause }.take(8).any { it is CertificateException } ->
+            "Не удалось проверить сертификат GigaChat. Проверьте дату и время на устройстве."
+        error is SSLException -> "Не удалось установить защищённое соединение с GigaChat. Проверьте дату, время и сеть."
+        error is UnknownHostException -> "Не удалось найти сервер GigaChat. Проверьте подключение к интернету и DNS."
+        else -> "Нет связи с GigaChat. Проверьте подключение к интернету."
+    }
+    return AiReviewError(reason)
 }
 
 internal class ReviewRepository(
@@ -62,8 +78,8 @@ internal class ReviewRepository(
                 429 -> AiReviewError("Слишком много проверок. Повторите через минуту.")
                 else -> AiReviewError("GigaChat временно недоступен. Повторите проверку позже.")
             }
-        } catch (_: IOException) {
-            throw AiReviewError("Нет связи с GigaChat. Проверьте подключение к интернету.")
+        } catch (e: IOException) {
+            throw connectionFailure(e)
         } catch (_: Exception) {
             throw AiReviewError("Не удалось проверить ключ. Повторите попытку.")
         }
@@ -121,8 +137,8 @@ internal class ReviewRepository(
                     429 -> AiReviewError("GigaChat занят. Повторите через минуту.")
                     else -> AiReviewError("GigaChat временно недоступен. Повторите позже.")
                 }
-            } catch (_: IOException) {
-                throw AiReviewError("Не удалось связаться с GigaChat. Проверьте соединение.")
+            } catch (e: IOException) {
+                throw connectionFailure(e)
             } catch (_: Exception) {
                 throw AiReviewError("Не удалось прочитать ответ. Повторите попытку.")
             }
