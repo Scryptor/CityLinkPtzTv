@@ -111,7 +111,7 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFA0E6B1), modifier = Modifier.size(24.dp))
-                    Text(if (editing) "GigaChat" else "Мнения из сети", Modifier.weight(1f),
+                    Text(if (editing) "GigaChat" else "Стоит ли смотреть?", Modifier.weight(1f),
                         color = Palette.Text, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!editing && !loading) {
                         HeaderButton(Icons.Default.Key, "Ключ GigaChat") { editing = true }
@@ -123,7 +123,7 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                 LaunchedEffect(editing, error, attempt) {
                     if (!editing) (if (error != null) retry else close).requestFocusWhenReady()
                 }
-                Spacer(Modifier.height(if (compact) 20.dp else 28.dp))
+                Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
                 if (editing) {
                     AiKeySetup(ai, error?.explanation?.takeIf { error?.needsKey == true }, onRemove = onDismiss,
                         onSaved = { editing = false; attempt++ })
@@ -131,23 +131,32 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                     val title = content.title + if (content.year > 0) " · ${content.year}" else ""
                     Text(title, color = Palette.TextDim, style = MaterialTheme.typography.titleMedium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(if (compact) 20.dp else 28.dp))
+                    Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
                     val data = summary
                     val failure = error
                     when {
                         data != null -> {
                             val style = MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = if (compact) 20.sp else 23.sp,
-                                lineHeight = if (compact) 28.sp else 33.sp,
+                                lineHeight = if (compact) 26.sp else 33.sp,
                             )
                             Column(Modifier.weight(1f).verticalScroll(scroll),
-                                verticalArrangement = Arrangement.spacedBy(if (compact) 19.dp else 24.dp)) {
-                                Text(data.impression, color = Palette.Text, style = style)
-                                Text(data.choice, color = Palette.Text, style = style)
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
+                                data.paragraphs.forEachIndexed { i, paragraph ->
+                                    val advice = i == data.paragraphs.lastIndex
+                                    Text(paragraph, color = if (advice) Color(0xFFB5E9C2) else Palette.Text, style = style)
+                                }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text("GigaChat  ·  ${data.opinions} ${opinionLabel(data.opinions)}  ·  ${data.sources.joinToString(", ")}",
-                                style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("GigaChat  ·  ${data.opinions} ${opinionLabel(data.opinions)}  ·  ${data.sources.joinToString(", ")}",
+                                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
+                                if (scroll.canScrollForward || scroll.canScrollBackward) {
+                                    Text(if (scroll.canScrollForward) "↓ Дальше" else "↑ Выше",
+                                        Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xFFA0E6B1))
+                                }
+                            }
                         }
                         failure != null -> Text(failure.explanation, color = Palette.Text, style = MaterialTheme.typography.titleLarge)
                         else -> {

@@ -4,8 +4,7 @@ import tv.citylink.app.data.api.dto.ContentDto
 
 /** В интерфейс попадает только итог, без исходных отзывов и учётных данных. */
 data class AiSummary(
-    val impression: String,
-    val choice: String,
+    val paragraphs: List<String>,
     val opinions: Int,
     val sources: List<String>,
 )

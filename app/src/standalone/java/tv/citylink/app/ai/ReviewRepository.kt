@@ -109,7 +109,7 @@ internal class ReviewRepository(
     }
 
     override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
-        val work = Work(content)
+        val work = withContext(Dispatchers.Default) { Work(content) }
         val id = "${content.sourceSite}:${content.sourceId}:${work.year}:${work.series}:${work.title}:${work.original}"
         // У личного тарифа один поток. Повторное открытие дожидается активного запроса.
         return lock.withLock {

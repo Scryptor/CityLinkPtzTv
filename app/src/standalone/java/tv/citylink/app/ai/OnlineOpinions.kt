@@ -17,6 +17,7 @@ import org.jsoup.nodes.Document
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.local.Site
 import java.io.IOException
 import java.text.Normalizer
 
@@ -34,10 +35,32 @@ internal class Work(c: ContentDto) {
         "series" -> true
         else -> c.seasons.size > 1 || c.seasons.sumOf { it.episodes.size } > 1
     }
+    private val catalog = c.sourceId > 0 && Site.of(c.sourceSite) != null
+    val genres = if (catalog) c.genres.map { it.title.trim() }
+        .filter { genreName.matches(it) }.distinct().take(6) else emptyList()
+    val premise = if (catalog) opening(c.description) else ""
     private val names = listOf(title, original).map { it.normal() }.filter { it.isNotBlank() }
 
     fun matches(name: String, date: String) =
         year > 0 && date.take(4).toIntOrNull() == year && name.normal() in names
+}
+
+private val genreName = Regex("""[\p{L} -]{2,36}""")
+private val spaces = Regex("""\s+""")
+private val sentenceEnd = Regex("""[.!?][»”"]?(?=\s|$)""")
+internal val unsafeText = Regex("""https?://|www\.|@|\b\d{7,}\b|(?:\+?\d[\s()–-]*){10}""", RegexOption.IGNORE_CASE)
+internal val spoiler = Regex(
+    """спойлер|spoiler|концовк|развязк|кульминаци|\bфинал\p{L}*|(?:в конце|конца) (?:сери|фильм|эпизод)|\b(?:finale|ending|final season)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Берём только начало публичной аннотации. Не отправляем HTML, ссылки и оборванный хвост. */
+private fun opening(description: String): String {
+    if (description.isBlank()) return ""
+    val text = Jsoup.parseBodyFragment(description.take(2048)).text().replace('\u0097', '—')
+    val end = sentenceEnd.findAll(text).take(3).takeWhile { it.range.last < 500 }.lastOrNull() ?: return ""
+    val start = text.take(end.range.last + 1)
+    return start.takeIf { it.length >= 20 && !unsafeText.containsMatchIn(it) && !spoiler.containsMatchIn(it) }.orEmpty()
 }
 
 /** Ищем непосредственно в каталогах отзывов. Внешние URL из текста и ссылок не открываем. */
@@ -72,7 +95,7 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
             }
         }.awaitAll().filterNotNull()
         if (batches.isEmpty()) throw AiReviewError("Сайты с отзывами недоступны. Проверьте соединение и повторите поиск.")
-        balance(batches.flatMap { batch -> batch.groupBy { it.critic }.values })
+        balance(batches.flatMap { batch -> batch.groupBy { it.critic }.values }, work.series)
     }
 
     private suspend fun russianCritics(w: Work): List<Opinion> {
@@ -109,7 +132,7 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
         if (!card.select("meta[property=og:title]").attr("content").contains(w.year.toString())) return emptyList()
         if (!w.series) return comments(card, false)
 
-        // Собираем впечатления по ходу первого сезона. Номера эпизодов и имена авторов остаются локально.
+        // Для выбора перед просмотром важны первые впечатления. Не подмешиваем обсуждение развязки.
         val episodes = card.select(".EpisodesBySeason__season:has(#season-1) .EpisodesBySeason__episode")
             .mapNotNull { row ->
                 val number = row.selectFirst(".RowEpisodeBySeason__skeleton-number")?.text()?.toIntOrNull()
@@ -117,10 +140,10 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
                 val href = row.selectFirst("a.RowEpisodeBySeason__skeleton-title[href]")?.attr("href")
                     ?.takeIf { it.matches(Regex("/view/episode/\\d+/")) } ?: return@mapNotNull null
                 number to href
-            }.sortedBy { it.first }
+            }.filter { it.first in 1..2 }.distinctBy { it.first }.sortedBy { it.first }
         if (episodes.isEmpty()) return emptyList()
         return coroutineScope {
-            listOf(episodes.first(), episodes.last()).distinct().map { (number, path) ->
+            episodes.map { (number, path) ->
                 async {
                     try {
                         val episode = page(root + path)
@@ -188,21 +211,44 @@ internal class OnlineOpinions(private val fetch: suspend (String) -> String) {
 private val viewerImpression = Regex(
     "атмосфер|акт[ёе]р|съ[её]м|игр[ау]|музык|впечатлен|ритм|постанов|режисс|сценар|картинк|саундтрек|динамик|темп|диалог|смотр|сюжет", RegexOption.IGNORE_CASE,
 )
-private val excluded = Regex("""(спойлер|spoiler|убийц|убил|убит|погиб|умирает|умерл|концовк|в финале|в конце (сери|фильм)|развязк|https?://|www\.|@|\b\d{7,}\b|(?:\+?\d[\s()–-]*){10})""", RegexOption.IGNORE_CASE)
+private val excluded = Regex(
+    """убийц|убил|убит|убива|убийств|погиб|умира|умерл|избива|\b(?:killed|dies|death|twist)\b|\b(?:геймплей|gameplay|jugabilidad|playthrough)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val laterSeason = Regex(
+    """\b(?:season\s*(?:[2-9]|\d{2,})|(?:second|third|fourth|fifth|last) season|(?:[2-9]|\d{2,}|втор\p{L}*|трет\p{L}*) сезон\p{L}*)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+// В длинных комментариях после впечатления часто идёт пересказ сюжета.
+private fun excerpt(raw: String): String {
+    val text = raw.replace(spaces, " ").trim()
+    val end = sentenceEnd.findAll(text).take(2).takeWhile { it.range.last < 300 }.lastOrNull()
+    return when {
+        end != null && end.range.last >= 63 -> text.take(end.range.last + 1)
+        text.length <= 300 -> text
+        else -> ""
+    }
+}
 
 /** Чередуем площадки и распределяем выборку по всей выдаче, включая низкие оценки. */
-internal fun balance(batches: List<List<Opinion>>): List<Opinion> {
+internal fun balance(batches: List<List<Opinion>>, series: Boolean = false): List<Opinion> {
     val seen = mutableSetOf<String>()
     val lists = batches.map { rows ->
-        val good = rows.filter { it.by.isNotBlank() && it.text.length >= 78 && !excluded.containsMatchIn(it.text) }
-            .distinctBy { it.by.normal() }
+        val good = rows.mapNotNull { row ->
+            val text = row.text
+            if (row.by.isBlank() || text.length < 78 || unsafeText.containsMatchIn(text) ||
+                spoiler.containsMatchIn(text) || excluded.containsMatchIn(text) ||
+                (series && laterSeason.containsMatchIn(text))
+            ) return@mapNotNull null
+            excerpt(text).takeIf { it.isNotEmpty() }?.let { row.copy(text = it) }
+        }.distinctBy { it.by.normal() }
         if (good.size <= 14) good else List(14) { good[it * (good.size - 1) / 13] }
     }
     val out = mutableListOf<Opinion>()
     for (i in 0 until 14) for (list in lists) {
         val opinion = list.getOrNull(i) ?: continue
-        val text = opinion.text.replace(Regex("\\s+"), " ").trim().take(520)
-        if (seen.add(text.normal().take(95))) out.add(opinion.copy(text = text))
+        if (seen.add(opinion.text.normal().take(95))) out.add(opinion)
         if (out.size == 16) return out
     }
     return out

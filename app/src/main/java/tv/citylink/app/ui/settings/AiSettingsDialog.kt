@@ -136,7 +136,7 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
                             null -> Unit
                         }
                     }
-                    Text("По нажатию AI приложение ищет мнения в интернете. GigaChat готовит два коротких абзаца за токены вашего проекта. Проверка ключа не создаёт обзор.",
+                    Text("По кнопке AI вы узнаете, о чём история и стоит ли смотреть. GigaChat готовит обзор по отзывам из сети за токены вашего проекта.",
                         style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
                 }
                 LaunchedEffect(hasKey, confirming) {

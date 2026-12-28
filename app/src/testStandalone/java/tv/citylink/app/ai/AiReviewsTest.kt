@@ -15,6 +15,7 @@ import org.junit.Test
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiStage
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.data.api.dto.GenreDto
 
 class AiReviewsTest {
     private val movie = ContentDto(title = "Сигнал", originalTitle = "Signal", year = 2024,
@@ -22,10 +23,19 @@ class AiReviewsTest {
     private val work = Work(movie)
     private val opinions = (1..8).map { i -> Opinion("MyShows", "writer-$i", false,
         "Отзыв номер $i. Тишина и музыка меняют настроение сцен, даже разговоры здесь звучат тревожно.") }
-    private val impression = "Паузы и тишина делают обычный разговор двух людей очень тревожным."
-    private val choice = "Если любите неспешные детективы, прислушайтесь к диалогам."
-    private fun completion(basis: String = "1,2,3", intro: String = impression, finish: String = "stop"): String {
-        val digest = """{"impression":"$intro","choice":"$choice","basis":[$basis]}"""
+    private val setup = "Радист на полярной станции принимает сигнал с заброшенного маяка."
+    private val watch = "В паузах между словами слышно только, как кто-то дышит в микрофон."
+    private val detail = "Даже обычный разговор по рации из-за этого звучит тревожно."
+    private val choice = "Если хочется разгадать тайну самому, слушайте переговоры. В них спрятаны подсказки."
+    private fun completion(
+        basis: String = "1,2,3",
+        intro: String = setup,
+        finish: String = "stop",
+        middle: String = "",
+        extra: String = "",
+        advice: String = choice,
+    ): String {
+        val digest = """{"setup":"$intro","watch":"$middle","detail":"$extra","choice":"$advice","basis":[$basis]}"""
         return """{"choices":[{"finish_reason":"$finish","message":{"content":${JsonPrimitive(digest)}}}]}"""
     }
 
@@ -53,12 +63,14 @@ class AiReviewsTest {
                 url.endsWith("/view/2/") -> """<meta property="og:title" content="Сигнал (2024)"><div class="EpisodesBySeason__season"><h3 id="season-1">1 сезон</h3>
                     <div class="EpisodesBySeason__episode"><span class="RowEpisodeBySeason__skeleton-number">1</span>
                     <a class="RowEpisodeBySeason__skeleton-title" href="/view/episode/1/">Начало</a></div>
+                    <div class="EpisodesBySeason__episode"><span class="RowEpisodeBySeason__skeleton-number">2</span>
+                    <a class="RowEpisodeBySeason__skeleton-title" href="/view/episode/2/">Вторая</a></div>
                     <div class="EpisodesBySeason__episode"><span class="RowEpisodeBySeason__skeleton-number">8</span>
                     <a class="RowEpisodeBySeason__skeleton-title" href="/view/episode/8/">Итог</a></div></div>"""
                 url.endsWith("/view/episode/1/") -> "<title>Сигнал 1 сезон 1 серия</title>" +
                     opinions.joinToString("") { "<div class=Comment__body><a class=Comment__name>${it.by}</a><div class=Comment__text>${it.text}</div></div>" }
-                url.endsWith("/view/episode/8/") -> """<title>Сигнал 1 сезон 8 серия</title>
-                    <div class=Comment__body><a class=Comment__name>last</a><div class=Comment__text>
+                url.endsWith("/view/episode/2/") -> """<title>Сигнал 1 сезон 2 серия</title>
+                    <div class=Comment__body><a class=Comment__name>second</a><div class=Comment__text>
                     Атмосфера города хорошо передана в этом сезоне. Саундтрек запомнился больше всего, музыка надолго осталась со мной.</div></div>"""
                 "/tv/signal/" in url -> meta("TVSeries", "2015")
                 "/tv/signal-2024/critic" in url -> meta("TVSeries", "2024")
@@ -104,27 +116,83 @@ class AiReviewsTest {
         assertTrue(json.contains("json_schema"))
     }
 
-    @Test fun needsSeveralRealReferencesAndTwoCompleteParagraphs() {
+    @Test fun onlyPublicGenresAndOpeningSentencesAccompanyOpinions() {
+        val card = movie.copy(
+            sourceSite = "video", sourceId = 123,
+            genres = listOf(GenreDto(1, "Детектив"), GenreDto(2, "Триллер"), GenreDto(3, "https://bad.example")),
+            description = "<p>На маяке пропал свет. &nbsp;Радист идёт на поиски.</p> Туман сгущается. Секрет раскрыт.",
+        )
+        val json = reviewRequest(Work(card), opinions)
+        val message = json.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content
+        val data = Json.parseToJsonElement(message).jsonObject
+        assertEquals("На маяке пропал свет. Радист идёт на поиски. Туман сгущается.", data["начало описания"]?.jsonPrimitive?.content)
+        assertEquals(listOf("Детектив", "Триллер"), data.getValue("жанры").jsonArray.map { it.jsonPrimitive.content })
+        for (field in listOf("sourceId", "bad.example", "Секрет", "libraryRating", "writer-")) assertFalse(field in message)
+        for (value in listOf("Слишком коротко.", "Без конца предложения", "Я".repeat(521) + ".",
+            "В финале расследования раскрыта тайна.", "Подробности на https://example.org или у @author.")) {
+            assertEquals("", Work(card.copy(description = value)).premise)
+        }
+        assertEquals("", Work(card.copy(sourceSite = "")).premise)
+        assertEquals("", Work(card.copy(sourceId = 0)).premise)
+    }
+
+    @Test fun skipsSpoilersGameReviewsAndLaterSeasonsBeforeSampling() {
+        val rows = listOf("У героя убивают друга.", "Расскажу про финал.", "Great gameplay!",
+            "Season 2 was different.", "Второй сезон был лучше.", "В кадре всё время идёт дождь.")
+            .mapIndexed { i, text -> opinions[i].copy(text = "$text ${opinions[i].text}") }
+        assertEquals(listOf(rows.last()), balance(listOf(rows), series = true))
+    }
+
+    @Test fun excerptsKeepCompleteSentencesAndSkipLongPlotRecaps() {
+        val text = "В первой серии тихо и даже уютно. Затем музыка резко обрывается, и становится тревожно."
+        val row = opinions[0].copy(text = "$text А дальше подробно перескажу все события.")
+        val noStop = opinions[1].copy(text = "много подробностей ".repeat(30))
+        val rows = balance(listOf(listOf(row, noStop)))
+        assertEquals(listOf(row.copy(text = text)), rows)
+    }
+
+    @Test fun keepsOpeningAndDecisionWithZeroOneOrTwoDetails() {
+        assertEquals(listOf(setup, choice), readSummary(completion(), opinions).paragraphs)
+        assertEquals(listOf(setup, watch, choice), readSummary(completion(middle = watch), opinions).paragraphs)
+        assertEquals(listOf(setup, watch, detail, choice),
+            readSummary(completion(middle = watch, extra = detail), opinions).paragraphs)
+    }
+
+    @Test fun needsSeveralRealReferencesAndCompleteParagraphs() {
         val summary = readSummary(completion("3,1,2,1"), opinions)
         assertEquals(3, summary.opinions)
         assertEquals(listOf("MyShows"), summary.sources)
-        assertEquals(choice, summary.choice)
+        assertEquals(choice, summary.paragraphs.last())
         val multiple = opinions + opinions.first().copy(site = "Критиканство", by = "Другое издание")
         assertThrows(AiReviewError::class.java) { readSummary(completion(), multiple) }
         assertEquals(2, readSummary(completion("1,3,9"), multiple).sources.size)
         for (invalid in listOf(completion(""), completion("1,1,1"), completion("1,2,12"), completion("0,1,2"),
-            completion(intro = choice), completion(intro = "Спойлер! $impression"), completion(finish = "length"),
-            completion(intro = "https://example.com $impression"), completion(intro = impression.repeat(10)))) {
+            completion(intro = choice), completion(intro = "Спойлер! $setup"), completion(finish = "length"),
+            completion(intro = ""), completion(advice = ""), completion(middle = watch, extra = watch.uppercase()),
+            completion(extra = "В финале становится ясно, откуда пришёл первый сигнал."),
+            completion(advice = "Любовь к космической фантастике решает восприятие."),
+            completion(advice = "В отзыве №5 советуют следить за диалогами."),
+            completion(middle = "Напряжение растёт от ощущения огромного, но тихого масштаба."),
+            completion(intro = "https://example.com $setup"), completion(intro = setup.repeat(10)))) {
             assertThrows(AiReviewError::class.java) { readSummary(invalid, opinions) }
         }
     }
 
     @Test fun removesInlineReferencesAndTruncatedSentenceFromStructuredAnswer() {
-        val raw = impression.dropLast(1) + " (отзывы 4, 13, 15). Сериал подойдёт тем, кто ищет не только научную"
-        assertEquals(impression, readSummary(completion(intro = raw), opinions).impression)
-        assertEquals(impression, readSummary(completion(intro = impression + " [1, 2]"), opinions).impression)
+        val raw = setup.dropLast(1) + " (отзывы 4, 13, 15). Сериал подойдёт тем, кто ищет не только научную"
+        assertEquals(setup, readSummary(completion(intro = raw), opinions).paragraphs.first())
+        assertEquals(setup, readSummary(completion(intro = setup + " [1, 2]"), opinions).paragraphs.first())
         assertThrows(AiReviewError::class.java) {
-            readSummary(completion(intro = impression.dropLast(1)), opinions)
+            readSummary(completion(intro = setup.dropLast(1)), opinions)
+        }
+    }
+
+    @Test fun stripsEmptyEndingButRejectsARevealedOutcome() {
+        val useful = "Ради игры актёров стоит посмотреть этот триллер."
+        val padded = useful.dropLast(1) + ", который держит в напряжении до самого финала."
+        assertEquals(useful, readSummary(completion(advice = padded), opinions).paragraphs.last())
+        assertThrows(AiReviewError::class.java) {
+            readSummary(completion(advice = "В финале выясняется, кто подал этот сигнал."), opinions)
         }
     }
 
@@ -147,11 +215,59 @@ class AiReviewsTest {
         }
     }
 
+    @Test fun retriesWhenTextHasNoReferencesButHonorsAnExplicitLackOfEvidence() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
+            server.enqueue(MockResponse().setBody(completion(basis = "")))
+            server.enqueue(MockResponse().setBody(completion()))
+            server.enqueue(MockResponse().setBody(completion(basis = "", intro = "", advice = "")))
+            val chat = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
+            assertEquals(3, runBlocking { chat.write("test-key", work, opinions) }.opinions)
+            val error = assertThrows(AiReviewError::class.java) {
+                runBlocking { chat.write("test-key", work, opinions) }
+            }
+            assertTrue("мало независимых отзывов" in error.explanation)
+            assertEquals(4, server.requestCount)
+        }
+    }
+
+    @Test fun retriesAVagueRecommendationOnceWithAnEditingHint() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
+            server.enqueue(MockResponse().setBody(completion(advice = "Всё зависит от любви к космической фантастике.")))
+            server.enqueue(MockResponse().setBody(completion(middle = watch)))
+            val chat = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
+            val result = runBlocking { chat.write("test-key", work, opinions) }
+            assertEquals(listOf(setup, watch, choice), result.paragraphs)
+            assertEquals(3, server.requestCount)
+            server.takeRequest()
+            assertFalse("Перепиши короче" in server.takeRequest().body.readUtf8())
+            assertTrue("Перепиши короче" in server.takeRequest().body.readUtf8())
+        }
+    }
+
+    @Test fun handlesTruncatedAndMalformedAnswersWithoutShowingPartialText() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
+            server.enqueue(MockResponse().setBody(completion(finish = "length")))
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}"""))
+            val chat = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
+            val error = assertThrows(AiReviewError::class.java) {
+                runBlocking { chat.write("test-key", work, opinions) }
+            }
+            assertTrue("неполный обзор" in error.explanation)
+            assertEquals(3, server.requestCount)
+        }
+    }
+
     @Test fun retriesAnUnfinishedParagraphOnceButNeverShowsIt() {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse().setBody("""{"access_token":"valid","expires_at":4102444800000}"""))
-            repeat(2) { server.enqueue(MockResponse().setBody(completion(intro = impression.dropLast(1)))) }
+            repeat(2) { server.enqueue(MockResponse().setBody(completion(intro = setup.dropLast(1)))) }
             val chat = GigaReviews(OkHttpClient(), server.url("/oauth").toString(), server.url("/chat").toString())
             assertThrows(AiReviewError::class.java) {
                 runBlocking { chat.write("test-key", work, opinions) }

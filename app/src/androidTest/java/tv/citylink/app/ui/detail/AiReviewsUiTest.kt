@@ -22,8 +22,11 @@ class AiReviewsUiTest {
 
     private val content = ContentDto(id = 1, title = "Тёмная материя", year = 2024, contentType = "series")
     private val summary = AiSummary(
-        "Тревога нарастает даже в тихих семейных сценах. Актёрам хватает пауз и взглядов, чтобы в знакомой обстановке стало неуютно.",
-        "Кому-то хочется быстрее получить ответы. Если вам интересно, как герои реагируют на перемены, неспешное начало вряд ли помешает.",
+        listOf(
+            "Физик из Чикаго оказывается в другой версии своей жизни и ищет дорогу домой.",
+            "Один актёр играет несколько версий героя. По его жестам пытаешься угадать, кто перед тобой.",
+            "Для просмотра фоном сериал не годится. Стоит отвлечься, и уже легко перепутать миры.",
+        ),
         7, listOf("MyShows", "Metacritic"),
     )
     private val requests = mutableListOf<Boolean>()
@@ -56,17 +59,43 @@ class AiReviewsUiTest {
         compose.waitForIdle()
     }
 
-    @Test fun readsBothParagraphsRefreshesAndCloses() {
+    @Test fun readsOverviewRefreshesAndCloses() {
         open()
         compose.onNodeWithText("Тёмная материя · 2024").assertIsDisplayed()
-        compose.onNodeWithText(summary.impression).assertIsDisplayed()
-        compose.onNodeWithText(summary.choice).assertIsDisplayed()
+        compose.onNodeWithText("Стоит ли смотреть?").assertIsDisplayed()
+        summary.paragraphs.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText("MyShows, Metacritic", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Закрыть AI").assertIsFocused()
         compose.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.DirectionCenter) }
         compose.runOnIdle { assertEquals(listOf(false, true), requests) }
         compose.onNodeWithContentDescription("Закрыть AI").performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test fun scrollsThroughFourParagraphsWithRemoteAndResetsOnRefresh() {
+        // Длинные строки нарочно занимают несколько экранов даже на большом эмуляторе.
+        val long = (1..4).map { n -> "Абзац $n. " + summary.paragraphs[n % 3].repeat(7) }
+        reply = { summary.copy(paragraphs = long) }
+        open()
+        compose.onNodeWithText(long.first()).assertIsDisplayed()
+        compose.onNodeWithText("↓ Дальше").assertIsDisplayed()
+        compose.onNodeWithText(long.last()).assertIsNotDisplayed()
+        fun press(key: Key) {
+            compose.onNode(isDialog()).performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
+        repeat(16) {
+            if (compose.onAllNodesWithText("↓ Дальше").fetchSemanticsNodes().isNotEmpty()) press(Key.DirectionDown)
+        }
+        compose.onNodeWithText(long.last()).assertIsDisplayed()
+        compose.onNodeWithText("↑ Выше").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Закрыть AI").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("↓ Дальше").assertIsDisplayed()
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        compose.onNodeWithText(long.first()).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(false, true), requests) }
     }
 
     @Test fun retryAndCancel() {
