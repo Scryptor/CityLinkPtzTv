@@ -11,7 +11,6 @@ import okhttp3.Response
 import tv.citylink.app.ai.createAiReviews
 import tv.citylink.app.data.NetworkModule
 import tv.citylink.app.data.ReviewRepository
-import tv.citylink.app.data.api.CityLinkApi
 import tv.citylink.app.films.FilmOrderRepository
 import tv.citylink.app.films.LocalFilmOrders
 import tv.citylink.app.lists.LocalListDocuments
@@ -59,7 +58,7 @@ private class StandaloneBackend(context: Context, private val scope: CoroutineSc
 
     /** Автономная сборка проверяет GitHub Releases напрямую. */
     override val updateBaseUrl: String? = null
-    override val api: CityLinkApi = LocalApi(db, sync, interactive, clock)
+    override val api = LocalApi(db, sync, interactive, clock)
     override val listDocuments by lazy { LocalListDocuments(context) }
     override val watchLists by lazy { LocalWatchLists(db, api, interactive) }
     override val description: String = "автономно · karelia.pro"

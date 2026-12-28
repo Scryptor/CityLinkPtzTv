@@ -40,9 +40,10 @@ data class ImportRow(
         }.distinctBy { it.sourceSite to it.sourceId }.singleOrNull()
     }
 
-    fun linked(card: ContentDto) = card.listTitle(season).copy(
-        displayYear = if (season != null && year != null) year else card.year, note = note,
-    )
+    fun linked(card: ContentDto): ListTitle {
+        val item = card.listTitle(season)
+        return item.copy(displayYear = if (season != null && year != null) year else item.displayYear, note = note)
+    }
 }
 
 data class ListDraft(val name: String, val rows: List<ImportRow>)

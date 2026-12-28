@@ -11,10 +11,14 @@ data class ListTitle(
     val year: Int,
     val kp: String = "",
     val season: Int? = null,
-    val displayYear: Int = year,
+    val displayYear: Int = if (season == null || season == 1) year else 0,
     val note: String = "",
 ) {
-    val label get() = if (season == null) title else "$title · Сезон $season"
+    val label get() = when (season) {
+        null -> title
+        0 -> "$title · Дополнительно"
+        else -> "$title · Сезон $season"
+    }
     val key get() = Triple(site, sourceId, season)
 
     fun matches(card: ContentDto): Boolean {
@@ -59,10 +63,11 @@ data class WatchStep(
         val season = current.item.season ?: return card
         val selected = card.seasons.firstOrNull { it.seasonNum == season && it.episodes.isNotEmpty() } ?: return null
         val progress = card.watchProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
+            ?: selected.latestProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
             ?: selected.episodes.firstOrNull { it.positionSec > 0 }?.let {
                 WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec, seasonNum = season, episodeNum = it.episodeNum)
             }
-        return card.copy(seasons = listOf(selected), watchProgress = progress)
+        return card.copy(seasons = listOf(selected.copy(latestProgress = null)), watchProgress = progress)
     }
 }
 
@@ -70,6 +75,7 @@ interface ListPlayback {
     suspend fun step(entryId: Int): WatchStep?
     suspend fun start(entryId: Int)
     suspend fun finish(entryId: Int)
+    suspend fun resetSeason(contentId: Int, season: Int)
     suspend fun open(item: ListTitle): ContentDto?
 }
 
@@ -92,6 +98,6 @@ interface WatchLists : ListPlayback {
     suspend fun note(entryId: Int, text: String)
     suspend fun setWatched(entryId: Int, done: Boolean)
     suspend fun lookup(row: ImportRow): ListTitle?
-    suspend fun search(query: String): List<ContentDto>
+    suspend fun search(query: String, pages: Map<String, Int>? = null): SearchPage
     suspend fun seasons(card: ContentDto): List<Int>
 }

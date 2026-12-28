@@ -49,7 +49,6 @@ private fun PickDestination(service: WatchLists, card: ContentDto?, cycle: FilmO
     val doneFocus = remember { FocusRequester() }
     val titles = cycle?.listTitles() ?: listOf(checkNotNull(card).listTitle(season))
     val seasons = card?.takeUnless { it.isFilm }?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }
-    LaunchedEffect(Unit) { lists = listOperation({ feedback = it }) { service.lists() } }
     fun save(target: WatchList?, name: String) {
         if (saving) return
         saving = true
@@ -76,6 +75,10 @@ private fun PickDestination(service: WatchLists, card: ContentDto?, cycle: FilmO
         return
     }
     ListDialog("Добавить в список", close) {
+        // Запускаем чтение из композиции самого окна, когда оно уже наблюдает за состоянием.
+        LaunchedEffect(service) {
+            if (lists == null) lists = listOperation({ feedback = it }) { service.lists() }
+        }
         when {
             feedback != null -> {
                 Text(feedback!!, color = Palette.Text)
@@ -116,6 +119,9 @@ internal fun FindTitleDialog(
 ) {
     var query by remember { mutableStateOf(initial) }
     var hits by remember { mutableStateOf<List<ContentDto>>(emptyList()) }
+    var nextPages by remember { mutableStateOf(emptyMap<String, Int>()) }
+    var focusIndex by remember { mutableIntStateOf(0) }
+    val more = remember { FocusRequester() }
     var series by remember { mutableStateOf<ContentDto?>(null) }
     var seasons by remember { mutableStateOf<List<Int>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -123,21 +129,29 @@ internal fun FindTitleDialog(
     val input = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    fun search() {
+    fun load(pages: Map<String, Int>? = null) {
         if (loading || query.isBlank()) return
         val text = query.trim()
         loading = true
         error = null
-        hits = emptyList()
+        if (pages == null) {
+            hits = emptyList()
+            nextPages = emptyMap()
+        }
+        focusIndex = hits.size
         scope.launch {
-            val result = listOperation({ error = it }) { service.search(text) }
+            val result = listOperation({ error = it }) { service.search(text, pages) }
             if (query.trim() == text && result != null) {
-                hits = result
-                if (result.isEmpty()) error = "Ничего не найдено. Измените запрос."
+                hits = (hits + result.items).distinctBy { it.sourceSite to it.sourceId }
+                nextPages = result.next
+                if (nextPages.any { (site, number) -> number == (pages?.get(site) ?: 1) }) {
+                    error = "Доступны не все разделы. Нажмите «Показать ещё», чтобы повторить поиск."
+                } else if (hits.isEmpty() && nextPages.isEmpty()) error = "Ничего не найдено. Измените запрос."
             }
             loading = false
         }
     }
+    fun search() = load()
     fun choose(card: ContentDto) {
         if (card.isFilm) { selected(card.listTitle()); return }
         series = card
@@ -151,15 +165,18 @@ internal fun FindTitleDialog(
         val s = series
         when {
             s == null -> {
-                ListField(query, "Название фильма или сериала", { query = it; hits = emptyList(); error = null },
+                ListField(query, "Название фильма или сериала", { query = it; hits = emptyList(); nextPages = emptyMap(); error = null },
                     Modifier.focusRequester(input), limit = 240, submit = ::search)
                 ActionButton("Найти", ::search, primary = true)
                 LaunchedEffect(Unit) { if (initial.isBlank()) input.requestFocusWhenReady() else search() }
                 hits.forEachIndexed { i, card ->
                     val label = listOfNotNull(card.title, card.year.takeIf { it > 0 },
                         tv.citylink.app.ui.components.TYPE_LABELS[card.contentType]).joinToString(" · ")
-                    ListChoice(label, if (i == 0) Modifier.focusRequester(first) else Modifier) { choose(card) }
+                    ListChoice(label, if (i == focusIndex) Modifier.focusRequester(first) else Modifier) {
+                        if (!loading) choose(card)
+                    }
                 }
+                if (nextPages.isNotEmpty()) ListChoice("Показать ещё", Modifier.focusRequester(more)) { load(nextPages) }
             }
             !loading -> {
                 ListChoice("Добавить целиком", Modifier.focusRequester(first)) { selected(s.listTitle()) }
@@ -170,8 +187,14 @@ internal fun FindTitleDialog(
         }
         if (loading) Text("Поиск…", color = Palette.TextDim)
         error?.let { Text(it, color = Palette.Gold) }
-        LaunchedEffect(loading, s) {
-            if (!loading && (hits.isNotEmpty() || s != null)) first.requestFocusWhenReady()
+        LaunchedEffect(loading, s, hits.size, focusIndex) {
+            if (!loading) {
+                when {
+                    s != null || focusIndex < hits.size -> first.requestFocusWhenReady()
+                    nextPages.isNotEmpty() -> more.requestFocusWhenReady()
+                    hits.isNotEmpty() -> focusIndex = hits.lastIndex
+                }
+            }
         }
     }
 }

@@ -55,6 +55,18 @@ class LibraryViewModelTest {
         assertTrue(vm.state.value.endReached)
     }
 
+    @Test fun returningWithADistantFocusKeepsTheLoadedRows() = runTest(main.dispatcher) {
+        val vm = LibraryViewModel(LibraryRepository(api))
+        advanceUntilIdle()
+        vm.loadMore()
+        advanceUntilIdle()
+        vm.lastFocusKey = "id:20"
+        vm.onResume()
+        advanceUntilIdle()
+        assertEquals(listOf(10, 20), vm.state.value.items.map { it.id })
+        assertTrue(vm.state.value.endReached)
+    }
+
     @Test fun onResumeReloads() = runTest(main.dispatcher) {
         val vm = LibraryViewModel(LibraryRepository(api))
         advanceUntilIdle()

@@ -58,11 +58,20 @@ internal object ContentQueries {
 
     private fun Tx.seasons(contentId: Int): List<SeasonDto> {
         val watched = query("SELECT episode_id FROM episodes_watched WHERE content_id = ?", contentId) { it.int(0) }.toHashSet()
-        val progress = HashMap<Int, Pair<Int, Int>>()
+        val progress = HashMap<Int, WatchProgressDto>()
+        val latestBySeason = HashMap<Int, WatchProgressDto>()
         query(
-            """SELECT episode_id, position_sec, duration_sec FROM watch_progress
-               WHERE content_id = ? AND completed = 0 AND position_sec > 0 AND episode_id IS NOT NULL""", contentId,
-        ) { progress[it.int(0)] = it.int(1) to it.int(2) }
+            """SELECT p.episode_id,p.position_sec,p.duration_sec,e.season_num,e.episode_num
+               FROM watch_progress p JOIN episodes e ON e.id=p.episode_id AND e.content_id=p.content_id
+               WHERE p.content_id=? AND p.completed=0
+               ORDER BY p.watched_at DESC, p.id DESC""", contentId,
+        ) { row ->
+            val p = WatchProgressDto(contentId, row.int(0), row.int(1), row.int(2),
+                seasonNum = row.int(3), episodeNum = row.int(4))
+            // Позиция 0 указывает на следующую серию после досмотра предыдущей.
+            latestBySeason.putIfAbsent(p.seasonNum, p)
+            if (p.positionSec > 0) progress[p.episodeId] = p
+        }
 
         val episodes = HashMap<Int, MutableList<EpisodeDto>>()
         query(
@@ -76,7 +85,7 @@ internal object ContentQueries {
                 id = epId, contentId = r.int(1), seasonId = r.int(2), sourceFileId = r.int(3),
                 seasonNum = r.int(4), episodeNum = r.int(5), title = r.str(6), quality = r.str(7),
                 translation = r.str(8), hlsUrl = r.str(9), fileSize = r.str(10),
-                watched = epId in watched, positionSec = p?.first ?: 0, durationSec = p?.second ?: 0,
+                watched = epId in watched, positionSec = p?.positionSec ?: 0, durationSec = p?.durationSec ?: 0,
             )
         }
 
@@ -92,7 +101,7 @@ internal object ContentQueries {
             val sid = r.int(0)
             SeasonDto(
                 id = sid, contentId = r.int(1), seasonNum = r.int(2), title = r.str(3),
-                episodes = episodes[sid].orEmpty(), skipSegment = skips[sid],
+                episodes = episodes[sid].orEmpty(), skipSegment = skips[sid], latestProgress = latestBySeason[r.int(1)],
             )
         }
     }

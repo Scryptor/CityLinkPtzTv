@@ -171,6 +171,21 @@ class DetailViewModelTest {
         assertEquals(0, vm.state.value.content!!.seasons[0].episodes[0].positionSec)
     }
 
+    @Test fun clearingListSeasonDoesNotClearTheWholeSeries() = runTest(main.dispatcher) {
+        val c = series(listOf(ep(1, 1, 1, pos=120, dur=900)), listOf(ep(2, 2, 1, pos=180, dur=900)))
+            .copy(sourceSite = "serial", sourceId = 35212)
+        val lists = TestListPlayback(c, 1)
+        val vm = vm(Detail(listEntryId=42), lists)
+        advanceUntilIdle()
+        assertEquals(120, vm.state.value.content!!.watchProgress!!.positionSec)
+        vm.resetProgress()
+        advanceUntilIdle()
+        assertFalse("dismiss:7" in api.calls)
+        assertEquals(7 to 1, lists.reset)
+        assertNull(vm.state.value.content!!.watchProgress)
+        assertEquals(0, vm.state.value.playTarget?.positionSec)
+    }
+
     @Test fun resetProgressClearsPositions() = runTest(main.dispatcher) {
         api.onContent = { series(listOf(ep(1, 1, 1, pos = 100, dur = 1500), ep(2, 1, 2)), wp = WatchProgressDto(episodeId = 1, positionSec = 100)) }
         val vm = vm()

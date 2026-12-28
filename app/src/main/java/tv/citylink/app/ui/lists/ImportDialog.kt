@@ -156,7 +156,9 @@ internal fun ImportDialog(
                     itemsIndexed(rows) { index, candidate ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val card = candidate.match
-                            ListChoice("${index+1}. " + (card?.let { "${it.label} · ${it.displayYear}" }
+                            ListChoice("${index+1}. " + (card?.let {
+                                listOfNotNull(it.label, it.displayYear.takeIf { year -> year > 0 }).joinToString(" · ")
+                            }
                                 ?: "Найти · ${candidate.row.label}"), Modifier.weight(1f)) { correct = candidate }
                             FilterChip("Убрать", false, { rows.removeAt(index); if (rows.isEmpty()) checked = false })
                         }

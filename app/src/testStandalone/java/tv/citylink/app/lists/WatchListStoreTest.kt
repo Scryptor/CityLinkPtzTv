@@ -8,6 +8,7 @@ import org.junit.rules.TemporaryFolder
 import tv.citylink.app.data.*
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.local.*
+import tv.citylink.app.local.ContentQueries.detail
 
 class WatchListStoreTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -126,6 +127,59 @@ class WatchListStoreTest {
         assertEquals(entry.id, resume.id)
         assertEquals(entry.item.copy(sourceId = updated.sourceId), resume.item)
         assertEquals("cover", resume.imageHash)
+    }
+
+    @Test fun latestProgressInASeasonIncludesTheNextUnplayedEpisodeAndOtherTranslations() = runBlocking {
+        val content = db.write {
+            val id = upsertCard(Site.SERIAL,
+                ContentDto(sourceId = 35212, title = "Локи", ratingKpId = "1203039", year = 2021), 1)
+            for (s in 1..2) {
+                exec("INSERT INTO seasons(id,content_id,season_num) VALUES(?,?,?)", s, id, s)
+                for (n in 1..5) {
+                    val ep = 10*s + n
+                    exec("""INSERT INTO episodes(id,content_id,season_id,source_file_id,season_num,episode_num)
+                        VALUES(?,?,?,?,?,?)""", ep, id, s, ep, s, if (n == 3) 4 else n)
+                }
+            }
+            id
+        }
+        suspend fun position(ep: Int, sec: Int, time: Int) = db.write {
+            exec("""INSERT INTO watch_progress(content_id,episode_id,position_sec,duration_sec,completed,watched_at)
+                VALUES(?,?,?,900,0,?)""", content, ep, sec, time)
+        }
+        val list = store.lists().single()
+        val step = WatchStep(list.name, 15, 26, list.entries[14], list.entries[15])
+        suspend fun selected() = step.scope(db.read { detail(content)!! })!!.watchProgress
+        position(11, 90, 1)
+        position(13, 75, 2)
+        position(14, 120, 2)
+        position(21, 50, 4)
+        assertEquals(14, selected()?.episodeId)
+        assertEquals(120, selected()?.positionSec)
+        position(15, 0, 3)
+        assertEquals(15, selected()?.episodeId)
+        assertEquals(0, selected()?.positionSec)
+        store.resetSeason(content, 1)
+        assertNull(selected())
+        val remaining = db.read { detail(content)!! }.watchProgress
+        assertEquals(21, remaining?.episodeId)
+        assertEquals(50, remaining?.positionSec)
+    }
+
+    @Test fun sameYearSpecialsAreDifferentEpisodes() = runBlocking {
+        val id = store.create("Бонусы", listOf(ListTitle("serial", 91, "Бонусы", 2021, season = 0)))
+        val cid = db.write {
+            val c = upsertCard(Site.SERIAL, ContentDto(sourceId = 91, title = "Бонусы", year = 2021), 1)
+            exec("INSERT INTO seasons(id,content_id,season_num,title) VALUES(1,?,0,'Дополнительно')", c)
+            for (ep in 1..2) exec("""INSERT INTO episodes(id,content_id,season_id,source_file_id,season_num,episode_num)
+                VALUES(?,?,1,?,0,2021)""", ep, c, ep)
+            exec("INSERT INTO episodes_watched(content_id,episode_id,watched_at) VALUES(?,1,1)", c)
+            c
+        }
+        suspend fun isDone() = store.lists().single { it.id == id }.entries.single().done
+        assertFalse(isDone())
+        db.write { exec("INSERT INTO episodes_watched(content_id,episode_id,watched_at) VALUES(?,2,2)", cid) }
+        assertTrue(isDone())
     }
 
     @Test fun wrongKpOrWrongSourceNeverMatchesAnExistingLink() = runBlocking {

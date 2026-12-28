@@ -32,6 +32,17 @@ class ListImportTest {
         assertEquals("serial", data.rows[2].site)
     }
 
+    @Test fun laterSeasonsDoNotInheritTheYearOfTheSeriesPremiere() {
+        val series = ContentDto(sourceId = 3, sourceSite = "serial", title = "Локи", year = 2021)
+        assertEquals(2021, series.listTitle(1).displayYear)
+        assertEquals(0, series.listTitle(2).displayYear)
+        assertEquals(0, ImportRow("Локи", season = 2).linked(series).displayYear)
+        val linked = ImportRow("Локи", 2023, 2).linked(series)
+        assertEquals(2023, linked.displayYear)
+        assertTrue(linked.matches(series))
+        assertEquals("Локи · Дополнительно", series.listTitle(0).label)
+    }
+
     @Test fun ambiguousTitlesOrWrongYearRequireAnExplicitChoice() {
         val a = ContentDto(sourceId=1, sourceSite="video", title="Мстители", year=1998)
         val b = a.copy(sourceId=2,year=2012)

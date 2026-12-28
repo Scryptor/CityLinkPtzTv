@@ -209,11 +209,20 @@ class DetailViewModel(
         }
     }
 
-    /** Сервер удаляет ВЕСЬ незавершённый прогресс тайтла — сбрасываем и локальные позиции. */
+    /** Для отдельного сезона другие пункты того же сериала остаются нетронутыми. */
     fun resetProgress() {
         val c = _state.value.content ?: return
         viewModelScope.launch {
-            when (val r = watch.dismiss(c.id)) {
+            val season = _state.value.step?.current?.item?.season
+            val r = if (season == null) watch.dismiss(c.id) else try {
+                (lists ?: return@launch toast("Список недоступен")).resetSeason(c.id, season)
+                Result.Ok(Unit)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Result.Err("Не удалось сбросить прогресс сезона")
+            }
+            when (r) {
                 is Result.Ok -> {
                     val cleared = c.copy(
                         watchProgress = null,

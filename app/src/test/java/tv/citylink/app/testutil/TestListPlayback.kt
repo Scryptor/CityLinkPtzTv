@@ -8,6 +8,8 @@ class TestListPlayback(private val card: ContentDto, season: Int?, withNext: Boo
     val next = if (withNext) WatchEntry(87, ListTitle("serial",33763,"Ванда/Вижн",2021),false) else null
     var started: Int? = null
     var finished: Int? = null
+    var reset: Pair<Int, Int>? = null
+    override suspend fun resetSeason(contentId: Int, season: Int) { reset = contentId to season }
     override suspend fun finish(entryId: Int) { finished = entryId }
     override suspend fun step(entryId: Int) =
         if (entryId == 42) WatchStep("Marvel",15,26,current,next) else null

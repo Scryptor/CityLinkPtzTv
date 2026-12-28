@@ -41,9 +41,12 @@ internal open class WatchListStore(private val db: LocalDb) {
                     WHEN c.content_type='film' THEN EXISTS(SELECT 1 FROM episodes_watched w WHERE w.content_id=c.id)
                     ELSE EXISTS(SELECT 1 FROM episodes e WHERE e.content_id=c.id AND (i.season=-1 OR i.season=e.season_num))
                       AND NOT EXISTS(
-                        SELECT 1 FROM episodes e LEFT JOIN episodes_watched w ON w.content_id=c.id AND w.episode_id=e.id
+                        SELECT 1 FROM episodes e JOIN seasons s ON s.id=e.season_id
+                        LEFT JOIN episodes_watched w ON w.content_id=c.id AND w.episode_id=e.id
                         WHERE e.content_id=c.id AND (i.season=-1 OR i.season=e.season_num)
-                        GROUP BY e.season_num,e.episode_num,CASE WHEN e.episode_num=0 THEN e.id ELSE 0 END
+                        GROUP BY e.season_num,e.episode_num,CASE
+                            WHEN e.episode_num=0 OR (e.season_num=0 AND s.title='Дополнительно'
+                                 AND e.episode_num BETWEEN 1900 AND 2100) THEN e.id ELSE 0 END
                         HAVING COUNT(w.episode_id)=0)
                     END), c.image_hash
                FROM watch_items i LEFT JOIN content c ON c.source_site=i.source_site AND c.source_id=i.source_id
@@ -104,6 +107,14 @@ internal open class WatchListStore(private val db: LocalDb) {
     /** «Снять отметку» оставляет пункт на пересмотр до следующего досмотра из этого списка. */
     suspend fun finish(entryId: Int) = db.write {
         exec("UPDATE watch_items SET manual=NULL WHERE id=? AND manual=0", entryId)
+    }
+
+    suspend fun resetSeason(contentId: Int, season: Int) = db.write {
+        exec(
+            """DELETE FROM watch_progress WHERE content_id=?1 AND completed=0 AND episode_id IN
+               (SELECT id FROM episodes WHERE content_id=?1 AND season_num=?2)""",
+            contentId, season,
+        )
     }
 
     suspend fun setWatched(entryId: Int, done: Boolean) = db.write {

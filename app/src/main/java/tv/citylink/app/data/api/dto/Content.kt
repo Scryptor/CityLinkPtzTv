@@ -47,6 +47,8 @@ data class SeasonDto(
     val title: String = "",
     val episodes: List<EpisodeDto> = emptyList(),
     val skipSegment: SkipSegmentDto? = null,
+    /** Локальная позиция конкретного сезона. Не меняет протокол сервера. */
+    @kotlinx.serialization.Transient val latestProgress: WatchProgressDto? = null,
 )
 
 @Immutable

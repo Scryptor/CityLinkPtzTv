@@ -12,11 +12,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import tv.citylink.app.data.*
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
@@ -64,16 +72,36 @@ internal fun ListField(
     lines: Int = 1,
     submit: (() -> Unit)? = null,
 ) {
+    if (isTelevision()) {
+        RemoteListField(value, hint, update, modifier, limit, lines, submit)
+        return
+    }
     var focused by remember { mutableStateOf(false) }
+    val manager = LocalFocusManager.current
     BasicTextField(
         value, onValueChange = { if (it.length <= limit) update(it) },
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }
+            .onPreviewKeyEvent { event ->
+                // После закрытия клавиатуры стрелки должны выводить фокус из поля к кнопкам.
+                val direction = when (event.key) {
+                    Key.DirectionUp -> FocusDirection.Up
+                    Key.DirectionDown -> FocusDirection.Down
+                    else -> return@onPreviewKeyEvent false
+                }
+                event.type == KeyEventType.KeyDown && manager.moveFocus(direction)
+            }
             .border(2.dp, if (focused) Palette.Accent else Palette.CardFocused, RoundedCornerShape(10.dp)).padding(12.dp),
         singleLine = lines == 1, maxLines = lines,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Text),
         cursorBrush = SolidColor(Palette.Accent),
         keyboardOptions = KeyboardOptions(imeAction = if (submit != null) ImeAction.Done else ImeAction.Default),
-        keyboardActions = KeyboardActions(onDone = { submit?.invoke() }),
+        keyboardActions = KeyboardActions(onDone = {
+            defaultKeyboardAction(ImeAction.Done)
+            if (submit != null && value.isNotBlank()) {
+                manager.moveFocus(FocusDirection.Down)
+                submit()
+            }
+        }),
         decorationBox = { field ->
             Box { if (value.isEmpty()) Text(hint, color = Palette.TextDim); field() }
         },

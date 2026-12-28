@@ -39,8 +39,11 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
         reload()
     }
 
-    /** Данные меняются из плеера/Detail — при каждом показе экрана перечитываем вкладку. */
-    fun onResume() = reload(keepItems = true)
+    /** При возобновлении приложения не заменяем прокрученную сетку первой страницей. */
+    fun onResume() {
+        if (page > 1 && lastFocusKey != null) return
+        reload(keepItems = true)
+    }
 
     fun retry() = reload()
 

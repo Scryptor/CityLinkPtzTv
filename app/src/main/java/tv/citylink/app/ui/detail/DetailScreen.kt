@@ -271,7 +271,9 @@ private fun DetailContent(
         SkipEditorDialog(s, onSave = { a, b, o -> vm.saveSkip(s.id, a, b, o); skipEditor = null }, onDismiss = { skipEditor = null })
     }
     if (confirmReset) tv.citylink.app.ui.home.ConfirmDialog(
-        title = "Сбросить прогресс просмотра «${c.title}»?",
+        title = state.step?.current?.item?.takeIf { it.season != null }?.let {
+            "Сбросить прогресс только для «${it.label}»?"
+        } ?: "Сбросить прогресс просмотра «${c.title}»?",
         confirm = "Сбросить",
         onConfirm = { vm.resetProgress(); confirmReset = false },
         onDismiss = { confirmReset = false },
