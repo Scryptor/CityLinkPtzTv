@@ -1,0 +1,90 @@
+# CityLinkTV Local для телефона · план реализации
+
+> **For agentic workers:** superpowers:executing-plans. Отмечать выполненные пункты после проверок.
+
+**Цель** — дать телефону полноценное сенсорное управление при сохранении версии для ТВ в том же APK.
+
+**Архитектура** — единый выбор режима в MainActivity, отдельный PhoneApp с собственной навигацией. Телевизор сохраняет CityLinkApp со старым набором экранов. Общими остаются маршруты, модели экранов, правила просмотра, база, загрузка и видео. Вспомогательные окна, которые можно использовать в обоих режимах, получают мобильные варианты через LocalPhone с начальным значением false.
+
+**Стек** — Kotlin 2.1, Compose Foundation, Navigation Compose, Media3, SQLite. Новые зависимости не нужны.
+
+**Требования** — [сценарии и границы](../specs/2026-12-29-android-phone.md).
+
+## Global Constraints
+
+- База 75f5954. Версии, схему базы, подпись для релиза, настройки по умолчанию для ТВ и код сторонних сервисов сохранить.
+- Все пути Kotlin относительно `app/src/main/java/tv/citylink/app/`. Модульные тесты в `app/src/test/java/tv/citylink/app/`, инструментальные в `app/src/androidTest/java/tv/citylink/app/`.
+- Проверять отдельный debug-пакет. ADB всегда с указанием серийного номера проверенного устройства. ТВ только на эмуляторе. На Pixel дождаться окончания ручного осмотра пользователем.
+- Сохранять работу в локальной ветке feature/phone-ui. Без развёртывания и публикации.
+
+## Review Focus
+
+1. Малое разрешение ТВ, внешняя мышь или прошивка X4Q без Leanback сохраняют режим телевизора.
+2. На ширине 360 dp кнопки доступны при открытой клавиатуре и длинных названиях.
+3. После возврата из сериала сохраняются выбранная серия, фильтр и прокрутка каталога.
+4. Сворачивание при загрузке и отсчёте автоперехода не запускает звук в фоне.
+5. Недоступный канал или камера, пустая библиотека и отказ сети оставляют выход и повтор действия.
+
+---
+
+### Task 1: Выбор устройства и навигация
+
+Файлы — `MainActivity.kt`, `ui/phone/{PhoneLayout,PhoneApp,PhoneControls}.kt`, тест `ui/phone/PhoneLayoutTest.kt`.
+
+Интерфейсы — `usePhoneUi(standalone: Boolean, television: Boolean, x4q: Boolean, touch: Boolean, smallestWidthDp: Int): Boolean`, `PhoneApp(container: AppContainer, screens: AppScreens)`, `LocalPhone`. Использовать существующие маршруты и фабрики плеера.
+
+- [ ] Проверить матрицу запуска до реализации. Только `usePhoneUi(true, false, false, true, 393)` из вариантов Pixel, TV, X4Q, server, 600 dp и без тача даёт true.
+- [ ] Добавить выбор в MainActivity. Сохранить стартовый режим при повороте. У телефона портретные разделы и полноэкранное видео. Прежний CityLinkApp не редактировать.
+- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneLayoutTest' :app:assembleStandaloneDebug :app:compileServerDebugKotlin`. Ожидаются успешные задачи, пять пунктов и доступ к двум дополнительным экранам на телефоне, прежнее меню на ТВ. Сохранить этап в git.
+
+### Task 2: Главная, каталог, поиск и библиотека
+
+Файлы — `ui/phone/Phone{Browse,Home,Catalog,Search,Library}.kt`, `ui/phone/PhoneApp.kt`, тесты `ui/phone/PhoneBrowseTest.kt` и `ui/phone/PhoneBrowseUiTest.kt`.
+
+Интерфейсы — `PhoneHome(nav: NavHostController)`, `PhoneCatalog(nav: NavHostController)`, `PhoneSearch(nav: NavHostController)`, `PhoneLibrary(nav: NavHostController)`. Использовать состояние и методы существующих ViewModel и переход openDetail.
+
+- [ ] Закрепить две колонки при 360 dp и три при 480 dp, действие на карточке и появление фильтров в тестах.
+- [ ] Добавить компактные ряды с догрузкой, адаптивную сетку, явные фильтры, поиск и историю, статусы и списки. Вход и возврат сохраняют прокрутку. Проверить пустое состояние и повтор запроса.
+- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneBrowseTest' --tests '*CatalogViewModelTest' --tests '*RecentSearchesTest' :app:assembleStandaloneDebugAndroidTest` и PhoneBrowseUiTest на телефоне. Ожидаются зелёные тесты, при открытой клавиатуре видны выдача или подсказка. Сохранить этап в git.
+
+### Task 3: Карточка, серии и дополнительные действия
+
+Файлы — `ui/detail/{DetailScreen,PhoneDetail,ReviewsDialog,AiReviewsDialog}.kt`, `ui/films/{FilmActions,FilmPanel,NextFilmDialog}.kt` по необходимости, тест `ui/detail/PhoneDetailUiTest.kt`.
+
+Интерфейсы — общий detailViewModel, существующие DetailUiState, Player и Detail. Выбор мобильной компоновки после загрузки данных, до телевизионной разметки.
+
+- [ ] На тестовом сериале проверить вызов действия выбранной серии и доступность кнопок в ширине 360 dp.
+- [ ] Сверстать вертикальную карточку с «Смотреть», статусом и оценкой, сезонами и сериями, обработать несколько файлов фильма, переходы из списков, отзывы и редактор заставок.
+- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*DetailViewModelTest' :app:assembleStandaloneDebugAndroidTest`, PhoneDetailUiTest, возврат в прокрученный каталог и выбор серии на устройстве. Сохранить этап в git.
+
+### Task 4: Плеер телефона
+
+Файлы — `ui/player/{PlayerScreen,PhonePlayer,PlayerControls,PlayerPanels,PlayerViewModel}.kt`, `app/src/standalone/AndroidManifest.xml`, тесты `ui/player/PhonePlayerTest.kt`.
+
+Интерфейсы — PlayerUiState, PlayerViewModel, ExoEngine. Использовать имеющуюся перемотку, сохранить пульт. Вход в PiP только явной командой пользователя на телефоне.
+
+- [ ] Закрепить границы двойного касания ±10 секунд и сворачивание при загрузке и автопереходе. Убедиться, что автозапуск после ухода в фон невозможен.
+- [ ] Приспособить панель, жесты перемотки, громкости и яркости к касаниям. Добавить блокировку и ручной PiP. Скрывать кнопки в маленьком окне, после выхода восстанавливать управление.
+- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhonePlayerTest' --tests '*PlayerViewModelTest' --tests '*PlayerExtrasTest' :app:assembleStandaloneDebug`. Проверить полноэкранный переход, перемотку, паузу, фон и возврат из PiP. Сохранить этап в git.
+
+### Task 5: Эфир, камеры, списки, настройки
+
+Файлы — `ui/phone/PhoneApp.kt`, `ui/tv/PhoneTv.kt`, `ui/cameras/CameraScreen.kt`, мобильные варианты в `ui/lists/`, `ui/settings/`, `update/ReleaseUi.kt`. Тест `ui/phone/PhoneExtrasUiTest.kt`.
+
+Интерфейсы — TvViewModel, cameraGridViewModel и WatchListPane. Оставить прежние фабрики плееров и правила локального API.
+
+- [ ] Проверить доступ к каналам, камерам, спискам и настройкам на узком экране без D-pad.
+- [ ] Заменить три колонки эфира на список с категориями и программой. Не создавать превью на телефоне. Адаптировать экраны камер, управление списком и диалоги, включая импорт, настройки ИИ и обновление.
+- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*CameraGridViewModelTest' --tests '*SettingsViewModelTest' --tests '*TvGuideTest' :app:assembleStandaloneDebugAndroidTest`, PhoneExtrasUiTest, обработку отказа сети. Сохранить этап в git.
+
+### Task 6: Сравнение с исходной версией и проверка на Pixel 5
+
+Файлы — `docs/superpowers/plans/2026-12-29-android-phone.md`, `docs/wiki/Телефон.md`. Вход — итоговый APK и вариант 75f5954. Результат — журнал проверок и руководство для пользователя.
+
+- [ ] На одном и том же образе Android TV сравнить 75f5954 и рабочую сборку. Проверить старт, пульт, открытие карточки и Back, ключевые инструментальные тесты.
+- [ ] На эмуляторе телефона проверить узкий экран, клавиатуру, поворот и маленькое окно. На Pixel 5 проверить найденное видео, реальные касания, фон и возврат, не меняя данные основной установки.
+- [ ] Проверить `git diff --check 75f5954` и итоговые `./gradlew :app:testStandaloneDebugUnitTest :app:assembleStandaloneDebug :app:compileServerDebugKotlin`. Сохранить результаты, ограничения и команды. Сохранить этап в git.
+
+## Готовность
+
+Базовая сборка прошла 90 тестов семи моделей экранов. В конце сравнить результаты на обоих типах устройства, указать неподтверждённые сценарии, приложить проверенную сборку для телефона. Новая версия на GitHub в этот план не входит.
