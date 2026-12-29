@@ -76,7 +76,7 @@ data class FilmSuggestion(val anchor: ContentDto, val order: FilmOrder?)
 interface FilmOrders {
     suspend fun find(film: ContentDto): FilmOrder?
     suspend fun suggest(query: String, results: List<ContentDto>): FilmSuggestion?
-    suspend fun discover(film: ContentDto, useAi: Boolean): FilmOrder?
+    suspend fun discover(film: ContentDto, model: AiModel?): FilmOrder?
     suspend fun saveOrder(order: FilmOrder)
     suspend fun watched(cycle: FilmCycle): Set<Int>
     suspend fun available(cycle: FilmCycle): Set<Int>

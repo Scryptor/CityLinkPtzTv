@@ -76,7 +76,7 @@ private fun FilmActions(
     LaunchedEffect(expanded, anchor.sourceId) {
         if (!fromSearch && !expanded && order == null) {
             delay(650)
-            val found = withTimeoutOrNull(9_000) { service.discover(anchor, useAi = false) }
+            val found = withTimeoutOrNull(9_000) { service.discover(anchor, model = null) }
             if (found != null) order = found
         }
     }
@@ -139,6 +139,7 @@ private fun FilmActions(
     if (expanded) {
         FilmPanel(
             service, anchor, current, order, settings.showAiReviews, pending, missing,
+            ai = container.backend.aiReviews, defaultModel = settings.aiModel,
             onOrder = { updated ->
                 order = updated
                 // Смена экрана сразу после выбора не должна отменить запись настройки.

@@ -23,26 +23,37 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiReviews
+import tv.citylink.app.data.AiModel
+import tv.citylink.app.data.AiProvider
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
-internal fun AiSettingsEntry(ai: AiReviews, enabled: Boolean, onEnabled: (Boolean) -> Unit) {
+internal fun AiSettingsEntry(
+    ai: AiReviews, enabled: Boolean, model: AiModel, onModel: (AiModel) -> Unit, onEnabled: (Boolean) -> Unit,
+) {
     var show by remember { mutableStateOf(false) }
     val entry = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     ActionButton("Настроить GigaChat", { show = true }, Modifier.focusRequester(entry))
-    if (show) AiSettingsDialog(ai, enabled, onEnabled) {
-        show = false
-        scope.launch { entry.requestFocusWhenReady() }
+    if (show) key(model) {
+        AiSettingsDialog(ai, enabled, model, onModel, onEnabled) {
+            show = false
+            scope.launch { entry.requestFocusWhenReady() }
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun AiSettingsDialog(
+    ai: AiReviews, enabled: Boolean, model: AiModel, onModel: (AiModel) -> Unit,
+    onEnabled: (Boolean) -> Unit, onDismiss: () -> Unit,
+) {
+    var choosing by remember { mutableStateOf(false) }
+    val cloud = model.provider == AiProvider.CLOUD
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var hasKey by remember { mutableStateOf<Boolean?>(null) }
@@ -55,7 +66,7 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
 
     LaunchedEffect(ai) {
         try {
-            hasKey = ai.hasKey()
+            hasKey = ai.hasKey(model.provider)
         } catch (e: AiReviewError) {
             hasKey = false
             problem = e.explanation
@@ -68,8 +79,8 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
         problem = null
         scope.launch {
             try {
-                ai.checkKey()
-                status = "GigaChat принял ключ"
+                ai.checkKey(model)
+                status = if (cloud) "Cloud.ru принял ключ" else "GigaChat принял ключ"
             } catch (e: AiReviewError) {
                 problem = e.explanation
             } finally {
@@ -96,7 +107,7 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
                 ActionButton(if (editing) "Назад" else "Готово", back)
             }
             if (editing) {
-                AiKeySetup(ai, if (hasKey == true) "Заменить ключ GigaChat" else "Добавить ключ GigaChat") {
+                AiKeySetup(ai, model, (if (hasKey == true) "Заменить ключ " else "Добавить ключ ") + model.provider.title) {
                     hasKey = true
                     status = "Ключ проверен и сохранён"
                     problem = null
@@ -112,11 +123,14 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
                     }
                     Column(Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("GigaChat 3 Ultra", color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("По умолчанию", Modifier.weight(1f), color = Palette.Text)
+                            ActionButton(model.label, { if (!checking) choosing = true }, primary = true)
+                        }
                         val description = when (hasKey) {
                             null -> "Проверяем наличие ключа…"
                             true -> "Ключ сохранён на этом устройстве"
-                            false -> "Нужен личный ключ GigaChat API для физлиц"
+                            false -> if (cloud) "Нужен Key Secret от Cloud.ru" else "Нужен личный ключ GigaChat API для физлиц"
                         }
                         Text(problem ?: status ?: description, style = MaterialTheme.typography.bodyLarge,
                             color = when {
@@ -136,7 +150,8 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
                             null -> Unit
                         }
                     }
-                    Text("По кнопке AI вы узнаете, о чём история и стоит ли смотреть. GigaChat готовит обзор по отзывам из сети за токены вашего проекта.",
+                    Text("Удерживайте ОК на кнопке AI, чтобы выбрать модель на один раз. " +
+                        if (cloud) "Проверка ключа отправляет короткий запрос в Cloud.ru." else "Обзоры используют токены вашего проекта.",
                         style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
                 }
                 LaunchedEffect(hasKey, confirming) {
@@ -145,7 +160,11 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
             }
         }
     }
-    if (confirming) ConfirmKeyRemoval(ai, onCancel = { confirming = false }) {
+    if (choosing) AiModelPicker(ai, model, "Модель GigaChat по умолчанию", onDismiss = { choosing = false }) {
+        choosing = false
+        onModel(it)
+    }
+    if (confirming) ConfirmKeyRemoval(ai, model, onCancel = { confirming = false }) {
         confirming = false
         hasKey = false
         status = "Ключ удалён с устройства"
@@ -154,7 +173,7 @@ private fun AiSettingsDialog(ai: AiReviews, enabled: Boolean, onEnabled: (Boolea
 }
 
 @Composable
-internal fun ConfirmKeyRemoval(ai: AiReviews, onCancel: () -> Unit, onRemoved: () -> Unit) {
+internal fun ConfirmKeyRemoval(ai: AiReviews, model: AiModel, onCancel: () -> Unit, onRemoved: () -> Unit) {
     val cancel = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -167,8 +186,8 @@ internal fun ConfirmKeyRemoval(ai: AiReviews, onCancel: () -> Unit, onRemoved: (
                 .background(Palette.Surface, RoundedCornerShape(18.dp)).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Удалить ключ GigaChat?", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
-            Text("На этом устройстве сотрутся ключ и сохранённые AI-обзоры. Для новых обзоров понадобится снова ввести ключ.",
+            Text("Удалить ключ " + model.provider.title + "?", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
+            Text("Удалятся ключ и сохранённые обзоры только этого сервиса. Второй ключ останется на устройстве.",
                 style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
             problem?.let { Text(it, color = Palette.Gold) }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -178,7 +197,7 @@ internal fun ConfirmKeyRemoval(ai: AiReviews, onCancel: () -> Unit, onRemoved: (
                     busy = true
                     scope.launch {
                         try {
-                            ai.configure("")
+                            ai.configure("", model)
                             onRemoved()
                         } catch (e: AiReviewError) {
                             problem = e.explanation

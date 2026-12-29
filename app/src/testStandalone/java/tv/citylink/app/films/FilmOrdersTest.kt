@@ -29,7 +29,7 @@ class FilmOrdersTest {
 
     private fun repository(env: LocalEnv) = FilmOrderRepository(
         KareliaClient(env.http, minIntervalMs = 0, base = env.karelia::base), prefs, env.db,
-        propose = { _, _ -> aiCalls++; answer }, now = { clock },
+        propose = { _, _, _ -> aiCalls++; answer }, now = { clock },
     )
 
     private fun FilmPart.card() = ContentDto(
@@ -159,17 +159,17 @@ class FilmOrdersTest {
         env.karelia.routes = { _, _, _ -> json("""{"videos":[${video(b)},${video(a)}]}""") }
         val proposed = items.map { ProposedMovie(it.title, "", it.year) }
         answer = FilmProposal("Дорога", proposed, listOf(2, 1))
-        assertNull(repo.discover(a.card(), useAi = false))
+        assertNull(repo.discover(a.card(), model = null))
         assertEquals(0, aiCalls)
-        val result = checkNotNull(repo.discover(a.card(), useAi = true))
+        val result = checkNotNull(repo.discover(a.card(), model = AiModel.ULTRA))
         assertEquals(OrderSource.AI, result.cycle.source)
         assertEquals(items, result.movies)
-        assertEquals(result, repository(env).discover(b.card(), useAi = true))
+        assertEquals(result, repository(env).discover(b.card(), model = AiModel.ULTRA))
         assertEquals(1, aiCalls)
         clock += 8 * 86_400_000L
         assertNull(repo.find(b.card()))
         answer = FilmProposal("Дорога", listOf(proposed.first(), proposed.last().copy(year = 2013)), emptyList())
-        assertNull(repo.discover(a.card(), useAi = true))
+        assertNull(repo.discover(a.card(), model = AiModel.ULTRA))
         assertEquals(2, aiCalls)
     }
 
@@ -185,7 +185,7 @@ class FilmOrdersTest {
                 json("""{"video":${video(film)},"moviecycles":[{"id":${if (film == c) 2 else 1},"title":"Путь"}]}""")
             }
         }
-        val result = checkNotNull(repo.discover(b.card(), useAi = false))
+        val result = checkNotNull(repo.discover(b.card(), model = null))
         assertEquals(listOf(a, b), result.movies)
         assertEquals(OrderSource.CATALOG, result.cycle.source)
         assertEquals(0, aiCalls)
@@ -203,11 +203,11 @@ class FilmOrdersTest {
             }
         }
         val anchor = items.first().card()
-        assertNull(repo.discover(anchor, useAi = false))
+        assertNull(repo.discover(anchor, model = null))
         assertNull(repository(env).find(anchor))
         assertEquals(0, aiCalls)
         answer = FilmProposal("Путь", items.map { ProposedMovie(it.title, "", it.year) }, emptyList())
-        assertEquals(items, repo.discover(anchor, useAi = true)?.movies)
+        assertEquals(items, repo.discover(anchor, model = AiModel.ULTRA)?.movies)
         assertEquals(1, aiCalls)
     }
 

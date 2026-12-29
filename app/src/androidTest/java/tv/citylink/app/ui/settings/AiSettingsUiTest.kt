@@ -17,24 +17,55 @@ import tv.citylink.app.ui.theme.CityLinkTheme
 @RunWith(AndroidJUnit4::class)
 class AiSettingsUiTest {
     @get:Rule val compose = createComposeRule()
+    private var selected by mutableStateOf(AiModel.ULTRA)
     private var enabled by mutableStateOf(true)
     private var saved = ""
     private var checks = 0
     private val repo = object : AiReviews {
-        override suspend fun hasKey() = saved.isNotEmpty()
-        override suspend fun checkKey() { checks++ }
-        override suspend fun configure(key: String) {
+        override suspend fun hasKey(provider: AiProvider) = saved.isNotEmpty()
+        override suspend fun checkKey(model: AiModel) { checks++ }
+        override suspend fun configure(key: String, model: AiModel) {
             if (key == "bad") throw AiReviewError("Ключ отклонён", true)
             saved = key
         }
-        override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary =
+        override suspend fun models(provider: AiProvider) = AiModel.entries.filter { it.provider == provider }.map { AiModelInfo(it) }
+        override suspend fun summary(content: ContentDto, refresh: Boolean, model: AiModel, stage: (AiStage) -> Unit): AiSummary =
             error("Settings must not request reviews")
     }
 
     private fun open() {
-        compose.setContent { CityLinkTheme { AiSettingsEntry(repo, enabled) { enabled = it } } }
+        compose.setContent { CityLinkTheme { AiSettingsEntry(repo, enabled, selected, { selected = it }) { enabled = it } } }
         compose.onNodeWithText("Настроить GigaChat").performClick()
         compose.waitForIdle()
+    }
+
+    @Test fun choosesDefaultWithoutCheckingOrOverwritingCredentials() {
+        saved = "existing"
+        open()
+        compose.onNodeWithText("Проверить").performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithText(AiModel.ULTRA.label).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("✓ 3 Ultra").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithText("Сбер").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithText("Cloud.ru").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("4 708B").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText(AiModel.FOUR.label).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(AiModel.FOUR, selected)
+            assertEquals("existing", saved)
+            assertEquals(0, checks)
+        }
+        compose.onNodeWithText("Заменить").performClick()
+        compose.onNodeWithText("Key Secret").assertIsDisplayed()
+    }
+
+    @Test fun paidModelsRequireExplicitChoiceAndCanBeCancelled() {
+        open()
+        compose.onNodeWithText(AiModel.ULTRA.label).performClick()
+        compose.onNodeWithText("Cloud.ru").performClick()
+        compose.onNodeWithText("4 37B").performClick()
+        compose.onNodeWithText("могут быть платными", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Назад").assertIsFocused().performClick()
+        compose.runOnIdle { assertEquals(AiModel.ULTRA, selected) }
     }
 
     @Test fun addsKeyAndChecksOnlyOnRequest() {

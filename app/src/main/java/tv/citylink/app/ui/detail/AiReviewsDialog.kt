@@ -34,13 +34,16 @@ import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.settings.AiKeySetup
+import tv.citylink.app.ui.settings.AiModelPicker
+import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
-internal fun AiButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AiButton(onClick: () -> Unit, modifier: Modifier = Modifier, onChoose: (() -> Unit)? = null) {
     Button(
         onClick = onClick,
-        modifier = modifier.onTouchClick(onClick),
+        onLongClick = onChoose,
+        modifier = modifier.onTouchClick(onClick, onChoose),
         colors = ButtonDefaults.colors(
             containerColor = Color(0xFF27352E), contentColor = Color(0xFFA0E6B1),
             focusedContainerColor = Color.White, focusedContentColor = Color.Black,
@@ -55,7 +58,11 @@ internal fun AiButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -> Unit) {
+internal fun AiReviewsDialog(
+    content: ContentDto, ai: AiReviews, initial: AiModel = AiModel.ULTRA, onDismiss: () -> Unit,
+) {
+    var model by remember { mutableStateOf(initial) }
+    var choosing by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf(AiStage.SEARCHING) }
     var summary by remember { mutableStateOf<AiSummary?>(null) }
     var error by remember { mutableStateOf<AiReviewError?>(null) }
@@ -68,13 +75,13 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
     val loading = summary == null && error == null
     val exit = { if (editing && (summary != null || error?.needsKey == false)) editing = false else onDismiss() }
 
-    LaunchedEffect(content.id, attempt) {
+    LaunchedEffect(content.id, model, attempt) {
         summary = null
         error = null
         stage = AiStage.SEARCHING
         scroll.scrollTo(0)
         try {
-            summary = ai.summary(content, refresh = attempt > 0) { stage = it }
+            summary = ai.summary(content, refresh = attempt > 0, model = model) { stage = it }
         } catch (failure: AiReviewError) {
             error = failure
             editing = failure.needsKey
@@ -113,6 +120,9 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                     Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFA0E6B1), modifier = Modifier.size(24.dp))
                     Text(if (editing) "GigaChat" else "Стоит ли смотреть?", Modifier.weight(1f),
                         color = Palette.Text, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!loading && (!editing || error?.needsKey == true)) {
+                        ActionButton(model.title + " ▾", { choosing = true })
+                    }
                     if (!editing && !loading) {
                         HeaderButton(Icons.Default.Key, "Ключ GigaChat") { editing = true }
                         HeaderButton(Icons.Default.Refresh, if (error != null) "Повторить" else "Обновить обзор",
@@ -120,12 +130,12 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                     }
                     HeaderButton(Icons.Default.Close, "Закрыть AI", Modifier.focusRequester(close), exit)
                 }
-                LaunchedEffect(editing, error, attempt) {
+                LaunchedEffect(editing, model, error, attempt) {
                     if (!editing) (if (error != null) retry else close).requestFocusWhenReady()
                 }
                 Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
                 if (editing) {
-                    AiKeySetup(ai, error?.explanation?.takeIf { error?.needsKey == true }, onRemove = onDismiss,
+                    AiKeySetup(ai, model, error?.explanation?.takeIf { error?.needsKey == true }, onRemove = onDismiss,
                         onSaved = { editing = false; attempt++ })
                 } else {
                     val title = content.title + if (content.year > 0) " · ${content.year}" else ""
@@ -149,7 +159,7 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("GigaChat  ·  ${data.opinions} ${opinionLabel(data.opinions)}  ·  ${data.sources.joinToString(", ")}",
+                                Text(model.label + (data.tokens?.let { "  ·  $it ток." } ?: "") + "  ·  ${data.opinions} ${opinionLabel(data.opinions)}  ·  ${data.sources.joinToString(", ")}",
                                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
                                 if (scroll.canScrollForward || scroll.canScrollBackward) {
                                     Text(if (scroll.canScrollForward) "↓ Дальше" else "↑ Выше",
@@ -166,6 +176,7 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                                 AiStage.RETRYING -> "Готовим обзор по другим отзывам…"
                             }
                             Text(status, color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+                            Text(model.label, color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(22.dp))
                             for (portion in listOf(.98f, .93f, .72f)) {
                                 SkeletonBox(Modifier.fillMaxWidth(portion).height(16.dp))
@@ -175,6 +186,16 @@ internal fun AiReviewsDialog(content: ContentDto, ai: AiReviews, onDismiss: () -
                     }
                 }
             }
+        }
+    }
+    if (choosing) AiModelPicker(ai, model, "Модель для обзора", onDismiss = { choosing = false }) {
+        choosing = false
+        if (model != it) {
+            summary = null
+            error = null
+            editing = false
+            attempt = 0
+            model = it
         }
     }
 }

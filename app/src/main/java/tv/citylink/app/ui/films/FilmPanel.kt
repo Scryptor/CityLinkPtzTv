@@ -28,6 +28,7 @@ import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -43,16 +44,35 @@ internal fun FilmPanel(
     onChoose: (FilmPart) -> Unit,
     onDismiss: () -> Unit,
     addToList: (@Composable (FilmOrder) -> Unit)? = null,
+    ai: AiReviews? = null,
+    defaultModel: AiModel = AiModel.ULTRA,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
+    var model by remember { mutableStateOf(defaultModel) }
+    var choosing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     val close = remember { FocusRequester() }
     val retry = remember { FocusRequester() }
     LaunchedEffect(attempt) {
         if (order != null) return@LaunchedEffect
         failed = false
-        val found = withTimeoutOrNull(55_000) { service.discover(anchor, useAi) }
+        message = null
+        val selected = model.takeIf { useAi }
+        val found = try {
+            withTimeoutOrNull(if (selected?.provider == AiProvider.CLOUD) 160_000L else 55_000L) {
+                service.discover(anchor, selected)
+            }
+        } catch (e: AiReviewError) {
+            message = if (e.needsKey) "Проверьте ключ в настройках AI или выберите другую модель." else e.explanation
+            null
+        }
         if (found != null) onOrder(found) else failed = true
+    }
+    if (choosing && ai != null) AiModelPicker(ai, model, "Повторить поиск", onDismiss = { choosing = false }) {
+        choosing = false
+        model = it
+        attempt++
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -92,13 +112,15 @@ internal fun FilmPanel(
                     }
                     failed -> {
                         LaunchedEffect(Unit) { retry.requestFocusWhenReady() }
-                        Text("Не удалось подтвердить другие части этого фильма в каталоге.",
+                        Text(message ?: "Не удалось подтвердить другие части этого фильма в каталоге.",
                             style = MaterialTheme.typography.titleMedium, color = Palette.Text)
                         ActionButton("Повторить поиск", { attempt++ }, Modifier.focusRequester(retry))
+                        if (useAi && ai != null) ActionButton(model.label, { choosing = true })
                     }
                     else -> {
                         LaunchedEffect(Unit) { close.requestFocusWhenReady() }
                         Text("Ищем части и проверяем порядок…", color = Palette.Text)
+                        if (useAi && ai != null) Text(model.label, color = Palette.TextDim)
                     }
                 }
             }

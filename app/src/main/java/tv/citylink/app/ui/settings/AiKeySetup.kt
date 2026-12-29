@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiReviews
+import tv.citylink.app.data.AiModel
+import tv.citylink.app.data.AiProvider
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
@@ -43,7 +45,8 @@ private object PickKeyFile : ActivityResultContracts.GetContent() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)? = null, onSaved: () -> Unit) {
+internal fun AiKeySetup(ai: AiReviews, model: AiModel, message: String?, onRemove: (() -> Unit)? = null, onSaved: () -> Unit) {
+    val cloud = model.provider == AiProvider.CLOUD
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
@@ -85,7 +88,7 @@ internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)?
         saving = true
         scope.launch {
             try {
-                ai.configure(key)
+                ai.configure(key, model)
                 key = ""
                 onSaved()
             } catch (e: AiReviewError) {
@@ -96,8 +99,8 @@ internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)?
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(message ?: "Заменить личный ключ GigaChat API", color = Palette.Text, style = MaterialTheme.typography.titleLarge)
-        Text("Вставьте ключ для физлиц из кабинета Сбера или выберите файл .txt. Перед сохранением приложение проверит ключ и зашифрует его на этом устройстве.",
+        Text(message ?: ("Заменить ключ " + model.provider.title), color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+        Text(if (cloud) "Вставьте Key Secret из Foundation Models без слова Bearer. Проверка отправит «OK» выбранной модели. Ключ сохранится зашифрованным на этом устройстве." else "Вставьте ключ для физлиц из кабинета Сбера или выберите файл .txt. Перед сохранением приложение проверит ключ и зашифрует его на этом устройстве.",
             color = Palette.TextDim, style = MaterialTheme.typography.bodyLarge)
         BasicTextField(
             value = key, onValueChange = { key = it.take(1100); problem = null },
@@ -109,7 +112,7 @@ internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)?
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Text),
             cursorBrush = SolidColor(Palette.Accent),
             decorationBox = { field ->
-                Box { if (key.isEmpty()) Text("Authorization key", color = Palette.TextDim); field() }
+                Box { if (key.isEmpty()) Text(if (cloud) "Key Secret" else "Authorization key", color = Palette.TextDim); field() }
             },
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,11 +139,11 @@ internal fun AiKeySetup(ai: AiReviews, message: String?, onRemove: (() -> Unit)?
             if (message == null && onRemove != null) ActionButton("Удалить ключ", { if (!saving) confirming = true })
         }
         problem?.let { Text(it, color = Palette.Gold) }
-        Text("Сайты получают название или ID фильма и год. GigaChat получает название, год, тип, жанры, начало описания и фрагменты отзывов. Для поиска частей в GigaChat отправляются только названия и годы фильмов. История просмотра остаётся на устройстве.",
+        Text("Сайты получают название или ID фильма и год. Выбранный сервис получает название, год, тип, жанры, начало описания и фрагменты отзывов. Для поиска частей отправляются только названия и годы фильмов. История просмотра остаётся на устройстве.",
             color = Palette.TextDim, style = MaterialTheme.typography.bodyMedium)
     }
     if (confirming && onRemove != null) {
-        ConfirmKeyRemoval(ai, onCancel = { confirming = false }, onRemoved = onRemove)
+        ConfirmKeyRemoval(ai, model, onCancel = { confirming = false }, onRemoved = onRemove)
     }
     LaunchedEffect(Unit) { first.requestFocusWhenReady() }
 }

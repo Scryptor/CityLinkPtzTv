@@ -1,5 +1,6 @@
 package tv.citylink.app.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -11,6 +12,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import tv.citylink.app.data.AiModel
+import tv.citylink.app.data.AiModelInfo
+import tv.citylink.app.data.AiProvider
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiSummary
 import tv.citylink.app.data.api.ApiJson
@@ -48,7 +52,31 @@ private val format = ApiJson.parseToJsonElement("""
     "required":["setup","watch","detail","choice","basis"]}}
 """)
 
-internal fun reviewRequest(work: Work, opinions: List<Opinion>, retry: Boolean = false): JsonObject {
+// В версиях 2 и 3 Pro/Lightning массив в конце ответа иногда пуст или содержит отрицательные номера.
+private fun numberedFormat(count: Int): JsonObject {
+    val schema = format.jsonObject.getValue("schema").jsonObject
+    val fields = schema.getValue("properties").jsonObject
+    val properties = buildJsonObject {
+        putJsonObject("basis") {
+            put("type", "array")
+            put("minItems", MIN_OPINIONS)
+            put("maxItems", count)
+            putJsonObject("items") {
+                put("type", "integer")
+                put("minimum", 1)
+                put("maximum", count)
+            }
+        }
+        fields.filterKeys { it != "basis" }.forEach { (key, field) -> put(key, field) }
+    }
+    val numbered = JsonObject(schema + mapOf("properties" to properties,
+        "required" to JsonArray(properties.keys.map { JsonPrimitive(it) })))
+    return JsonObject(format.jsonObject + ("schema" to numbered))
+}
+
+internal fun reviewRequest(
+    work: Work, opinions: List<Opinion>, retry: Boolean = false, model: AiModel = AiModel.ULTRA,
+): JsonObject {
     val sites = opinions.indices.groupBy { opinions[it].site }
     val prompt = if (sites.size < 2) INSTRUCTIONS else {
         val groups = sites.entries.joinToString(" / ") { (site, row) ->
@@ -83,17 +111,12 @@ internal fun reviewRequest(work: Work, opinions: List<Opinion>, retry: Boolean =
             }
         }
     }
-    return buildJsonObject {
-        put("model", "GigaChat-3-Ultra")
-        put("temperature", 0.18)
-        put("max_tokens", 850)
-        put("function_call", "none")
-        put("response_format", format)
-        putJsonArray("messages") {
-            addJsonObject { put("role", "system"); put("content", instructions) }
-            addJsonObject { put("role", "user"); put("content", data.toString()) }
-        }
-    }
+    val output = if (model.provider == AiProvider.SBER && model != AiModel.ULTRA)
+        numberedFormat(opinions.size) else format
+    val promptWithBasis = instructions + "\nОбязательно заполни basis. Это массив положительных целых номеров " +
+        "реально использованных отзывов из поля «номер», начиная с 1. Укажи хотя бы три разных номера. " +
+        "Никогда не используй отрицательные числа."
+    return chatRequest(model, ChatTask.REVIEW, output, promptWithBasis, data)
 }
 
 @Serializable
@@ -153,11 +176,13 @@ private val metaComment = Regex("""\s*Главная необычная ситу
 
 internal fun readSummary(
     raw: String, opinions: List<Opinion>, ending: EndingNote? = null, premise: String = "",
-): AiSummary {
-    val response = ApiJson.parseToJsonElement(raw).jsonObject.getValue("choices").jsonArray.first().jsonObject
+): AiSummary = readSummary(ApiJson.parseToJsonElement(raw).jsonObject, opinions, ending, premise)
+
+private fun readSummary(jsonResponse: JsonObject, opinions: List<Opinion>, ending: EndingNote?, premise: String): AiSummary {
+    val response = jsonResponse.getValue("choices").jsonArray.first().jsonObject
     when (response["finish_reason"]?.jsonPrimitive?.content) {
         "stop" -> Unit
-        "blacklist" -> throw FilteredSummary()
+        "blacklist", "content_filter" -> throw FilteredSummary()
         "length" -> throw RejectedSummary("GigaChat не завершил обзор. Попробуйте ещё раз.")
         else -> throw AiReviewError("GigaChat не завершил обзор. Попробуйте ещё раз.")
     }
@@ -210,12 +235,12 @@ internal class GigaReviews(
     private val http: OkHttpClient,
     private val auth: String = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
     private val chat: String = "https://api.giga.chat/v1/chat/completions",
-) {
+) : ChatClient() {
     @Serializable private class Token(val access_token: String, val expires_at: Long)
     private var token: Token? = null
-    fun clear() { token = null }
+    override fun clear() { token = null }
 
-    suspend fun checkKey(key: String) {
+    override suspend fun checkKey(key: String, model: AiModel) {
         clear()
         val req = Request.Builder().url(auth)
             .header("Authorization", "Basic $key")
@@ -234,16 +259,49 @@ internal class GigaReviews(
         return checkNotNull(token).access_token
     }
 
-    private suspend fun send(key: String, request: JsonObject): String {
+    override suspend fun models(key: String): List<AiModelInfo> {
+        val bearer = authorize(key)
+        suspend fun get(path: String): String {
+            val req = Request.Builder().url(chat.substringBeforeLast("/chat/") + "/" + path)
+                .header("Authorization", "Bearer $bearer").build()
+            return http.readText(req, 512_000)
+        }
+        val list = get("models")
+        val balances = try {
+            ApiJson.parseToJsonElement(get("balance")).jsonObject.getValue("balance").jsonArray
+                .associate { row ->
+                    row.jsonObject.getValue("usage").jsonPrimitive.content to row.jsonObject["value"]?.jsonPrimitive?.longOrNull
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Некоторые тарифы не поддерживают /balance. Список моделей остаётся доступным.
+            emptyMap()
+        }
+        return parseModelList(list, AiProvider.SBER, balances)
+    }
+
+    override suspend fun send(key: String, request: JsonObject): String {
+        require(AiModel.entries.any { it.id == request["model"]?.jsonPrimitive?.content && it.provider == AiProvider.SBER })
         val req = Request.Builder().url(chat)
             .header("Authorization", "Bearer ${authorize(key)}")
             .post(request.toString().toRequestBody("application/json".toMediaType())).build()
         return http.readText(req, 65_536)
     }
 
-    private suspend fun prepareRetry(error: HttpFailure) {
+    override suspend fun prepareRetry(error: HttpFailure) {
+        if (error.status == 401) clear() else super.prepareRetry(error)
+    }
+}
+
+internal abstract class ChatClient {
+    open fun clear() {}
+    abstract suspend fun checkKey(key: String, model: AiModel = AiModel.ULTRA)
+    abstract suspend fun models(key: String): List<AiModelInfo>
+    protected abstract suspend fun send(key: String, request: JsonObject): String
+
+    protected open suspend fun prepareRetry(error: HttpFailure) {
         when (error.status) {
-            401 -> clear()
             500, 502, 503, 504 -> delay(600)
             else -> throw error
         }
@@ -261,11 +319,16 @@ internal class GigaReviews(
         work: Work,
         opinions: List<Opinion>,
         ending: EndingNote? = null,
+        model: AiModel = AiModel.ULTRA,
         onRetry: () -> Unit = {},
     ): AiSummary {
+        var total: Int? = 0
         suspend fun generate(rows: List<Opinion>, edit: Boolean = false) = withContext(Dispatchers.Default) {
-            val raw = send(key, reviewRequest(work, rows, retry = edit))
-            readSummary(raw, rows, ending, work.premise)
+            val raw = send(key, reviewRequest(work, rows, retry = edit, model = model))
+            val json = ApiJson.parseToJsonElement(raw).jsonObject
+            val tokens = (json["usage"] as? JsonObject)?.get("total_tokens") as? JsonPrimitive
+            total = total?.let { count -> tokens?.intOrNull?.takeIf { it >= 0 }?.plus(count) }
+            readSummary(json, rows, ending, work.premise).copy(tokens = total)
         }
 
         val (primary, other) = reviewBatches(opinions)

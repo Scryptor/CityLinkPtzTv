@@ -20,7 +20,7 @@ internal class FilmOrderRepository(
     private val catalog: KareliaClient,
     private val store: FilmOrderStore,
     private val db: LocalDb,
-    private val propose: suspend (ContentDto, List<ContentDto>) -> FilmProposal?,
+    private val propose: suspend (ContentDto, List<ContentDto>, AiModel) -> FilmProposal?,
     private val now: () -> Long = System::currentTimeMillis,
     private val guide: List<FilmCycle> = filmGuide,
 ) : FilmOrders {
@@ -120,7 +120,7 @@ internal class FilmOrderRepository(
         quietly { search(part.title).firstOrNull(part::matches) }
     }
 
-    override suspend fun discover(film: ContentDto, useAi: Boolean): FilmOrder? = withContext(Dispatchers.IO) {
+    override suspend fun discover(film: ContentDto, model: AiModel?): FilmOrder? = withContext(Dispatchers.IO) {
         if (!film.isFilm || film.sourceSite != "video" || film.sourceId <= 0) return@withContext null
         discovery.withLock {
             lookup(film)?.let { return@withLock it }
@@ -130,15 +130,24 @@ internal class FilmOrderRepository(
             if (!part(card).matches(film)) return@withLock null
             lookup(card)?.let { return@withLock it }
             val group = info?.moviecycles?.singleOrNull { it.id > 0 && it.title.isNotBlank() }
-            if (group == null && !useAi) return@withLock null
+            if (group == null && model == null) return@withLock null
             val name = group?.title ?: filmName(card.title.substringBefore(':')).replace(sequelNumber, "")
             if (name.length !in 2..100) return@withLock null
             val candidates = (listOf(card) + quietly { search(name) }.orEmpty()).distinctBy { it.ratingKpId }
-            val cycle = if (useAi) {
-                val proposal = quietly { propose(card, candidates) }
+            var failure: AiReviewError? = null
+            val cycle = model?.let {
+                val proposal = try {
+                    propose(card, candidates, it)
+                } catch (e: AiReviewError) {
+                    failure = e
+                    null
+                }
                 proposal?.let { verify(it, card, candidates) }
-            } else null
-            val result = cycle ?: group?.let { catalogCycle(it, card, candidates) } ?: return@withLock null
+            }
+            val result = cycle ?: group?.let { catalogCycle(it, card, candidates) } ?: run {
+                failure?.let { throw it }
+                return@withLock null
+            }
             persist(result)
             selected(result)
         }

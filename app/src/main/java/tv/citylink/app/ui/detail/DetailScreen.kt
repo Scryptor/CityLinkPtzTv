@@ -63,6 +63,8 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.citylink.app.data.AiModel
+import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
@@ -171,7 +173,8 @@ private fun DetailContent(
     val reviewsFocus = remember { FocusRequester() }
     val settings by container.settings.settings.collectAsStateWithLifecycle()
     val ai = if (settings.showAiReviews) container.backend.aiReviews else null
-    var showAi by remember(c.id) { mutableStateOf(false) }
+    var reviewModel by remember(c.id) { mutableStateOf<AiModel?>(null) }
+    var choosingModel by remember(c.id) { mutableStateOf(false) }
     val aiFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reviewFeed) { reviewFeed?.preload() }
@@ -208,7 +211,8 @@ private fun DetailContent(
                     reviewCount = reviews?.count,
                     likes = reviews?.likes,
                     reviewsFocus = reviewsFocus,
-                    onAi = if (ai != null) ({ showAi = true }) else null,
+                    onAi = if (ai != null) ({ reviewModel = settings.aiModel }) else null,
+                    chooseAi = { choosingModel = true },
                     aiFocus = aiFocus,
                     onFilm = onFilm,
                     onStatus = { statusMenu = true },
@@ -250,10 +254,19 @@ private fun DetailContent(
         }
     }
 
-    if (showAi && ai != null) {
-        AiReviewsDialog(c, ai) {
-            showAi = false
+    if (ai != null) {
+        if (choosingModel) AiModelPicker(ai, settings.aiModel, "Модель для обзора", onDismiss = {
+            choosingModel = false
             scope.launch { aiFocus.requestFocusWhenReady() }
+        }) {
+            choosingModel = false
+            reviewModel = it
+        }
+        reviewModel?.let { model ->
+            AiReviewsDialog(c, ai, model) {
+                reviewModel = null
+                scope.launch { aiFocus.requestFocusWhenReady() }
+            }
         }
     }
     if (showReviews && reviewFeed != null && reviews != null) {
@@ -292,6 +305,7 @@ private fun Hero(
     likes: Int?,
     reviewsFocus: FocusRequester,
     onAi: (() -> Unit)?,
+    chooseAi: () -> Unit,
     aiFocus: FocusRequester,
     onFilm: (ContentDto) -> Unit,
     onStatus: () -> Unit,
@@ -378,7 +392,7 @@ private fun Hero(
                 if (onReviews != null || onAi != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
-                        if (onAi != null) AiButton(onAi, Modifier.focusRequester(aiFocus))
+                        if (onAi != null) AiButton(onAi, Modifier.focusRequester(aiFocus), chooseAi)
                     }
                 }
                 ActionButton(STATUS_LABELS[c.libraryStatus] ?: "+ В библиотеку", onClick = onStatus, active = c.libraryStatus.isNotEmpty())

@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import retrofit2.HttpException
 import retrofit2.Response
+import tv.citylink.app.data.AiModel
 import tv.citylink.app.data.ContentRepository
 import tv.citylink.app.data.SettingsStore
 import tv.citylink.app.testutil.FakeApi
@@ -59,6 +60,15 @@ class SettingsViewModelTest {
         prefs.update { it.copy(autoCheckUpdates = true, autoDownloadUpdates = false) }
         prefs.update { it.copy(seekStepSec = 30) }
         assertTrue(prefs.current().autoCheckUpdates && !prefs.current().autoDownloadUpdates)
+    }
+
+    @Test fun defaultModelSurvivesOtherSettingsAndOldInstallationsStartWithUltra() = runTest(main.dispatcher) {
+        val prefs = store(tmp.newFolder().resolve("model.preferences_pb"))
+        assertEquals(AiModel.ULTRA, prefs.current().aiModel)
+        assertEquals(AiModel.ULTRA, AiModel.saved("unsupported"))
+        prefs.update { it.copy(aiModel = AiModel.FOUR) }
+        prefs.update { it.copy(showAiReviews = false) }
+        assertEquals(AiModel.FOUR, prefs.current().aiModel)
     }
 
     @Test fun hidingAiReviewsSurvivesOtherSettingsAndCanBeUndone() = runTest(main.dispatcher) {

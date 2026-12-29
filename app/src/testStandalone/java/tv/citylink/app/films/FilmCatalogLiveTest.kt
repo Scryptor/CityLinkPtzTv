@@ -19,7 +19,7 @@ class FilmCatalogLiveTest {
         runBlocking {
             val client = KareliaClient(OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build())
             val repo = FilmOrderRepository(client, TestFilmStore(), LocalDb(JdbcDriver(), ":memory:"),
-                propose = { _, _ -> error("Неожиданный запрос к AI") })
+                propose = { _, _, _ -> error("Неожиданный запрос к AI") })
             suspend fun results(query: String) = client.search(Site.VIDEO, query).videos.map { it.toCard(Site.VIDEO) }
             for (guide in filmGuide) {
                 val query = guide.queries.first()
@@ -40,7 +40,7 @@ class FilmCatalogLiveTest {
             // Серия, которую распознаёт сам каталог, проверяется отдельно от справочника.
             val other = "Фантастические твари"
             val anchor = checkNotNull(repo.suggest(other, results(other))).anchor
-            val found = checkNotNull(repo.discover(anchor, useAi = false))
+            val found = checkNotNull(repo.discover(anchor, model = null))
             assertEquals(listOf(797840, 843479, 843772), found.movies.map { it.kp })
             for (part in found.movies) {
                 assertEquals(part.kp.toString(), repo.resolve(part)?.ratingKpId)

@@ -7,6 +7,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import tv.citylink.app.data.AiModel
+import tv.citylink.app.data.AiModelInfo
+import tv.citylink.app.data.AiProvider
 import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiReviews
 import tv.citylink.app.data.AiStage
@@ -23,7 +26,9 @@ internal fun createAiReviews(context: Context, http: OkHttpClient): ReviewReposi
     val sites = http.newBuilder().callTimeout(7, TimeUnit.SECONDS).followRedirects(false).build()
     val giga = http.newBuilder().callTimeout(35, TimeUnit.SECONDS).followRedirects(false)
         .retryOnConnectionFailure(false).build()
-    return ReviewRepository(ReviewKey(context), OnlineOpinions(sites), GigaReviews(giga))
+    val cloud = giga.newBuilder().callTimeout(120, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
+    return ReviewRepository(ReviewKey(context), OnlineOpinions(sites), GigaReviews(giga),
+        cloud = AiAccount(ReviewKey(context, "citylink.ai.cloudru", "cloud_auth"), CloudChat(cloud)))
 }
 
 internal interface KeyAccess {
@@ -32,7 +37,7 @@ internal interface KeyAccess {
     fun write(value: String)
 }
 
-private fun connectionFailure(error: IOException): AiReviewError {
+private fun connectionFailure(error: IOException, provider: AiProvider): AiReviewError {
     val reason = when {
         error is SSLPeerUnverifiedException || error is SSLException &&
             generateSequence<Throwable>(error) { it.cause }.take(8).any { it is CertificateException } ->
@@ -41,92 +46,124 @@ private fun connectionFailure(error: IOException): AiReviewError {
         error is UnknownHostException -> "Не удалось найти сервер GigaChat. Проверьте подключение к интернету и DNS."
         else -> "Нет связи с GigaChat. Проверьте подключение к интернету."
     }
-    return AiReviewError(reason)
+    return AiReviewError(if (provider == AiProvider.CLOUD) reason.replace("GigaChat", "Cloud.ru") else reason)
 }
 
-internal class ReviewRepository(
-    private val keys: KeyAccess,
-    private val web: OnlineOpinions,
-    private val ai: GigaReviews,
-    private val now: () -> Long = System::currentTimeMillis,
-) : AiReviews {
-    private val lock = Mutex()
-    private val cache = linkedMapOf<String, Pair<Long, AiSummary>>()
+internal data class AiAccount(val keys: KeyAccess, val client: ChatClient)
 
-    override suspend fun hasKey(): Boolean = withContext(Dispatchers.IO) {
+internal class ReviewRepository(
+    keys: KeyAccess,
+    private val web: OnlineOpinions,
+    ai: GigaReviews,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val cloud: AiAccount? = null,
+) : AiReviews {
+    private val sber = AiAccount(keys, ai)
+    private fun account(provider: AiProvider) = when (provider) {
+        AiProvider.SBER -> sber
+        AiProvider.CLOUD -> cloud ?: throw AiReviewError("Cloud.ru не настроен.")
+    }
+
+    private val lock = Mutex()
+    private data class CacheKey(val model: AiModel, val film: String)
+    private val cache = linkedMapOf<CacheKey, Pair<Long, AiSummary>>()
+
+    override suspend fun hasKey(provider: AiProvider): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
-            try { keys.exists() } catch (_: Exception) {
+            try { account(provider).keys.exists() } catch (_: Exception) {
                 throw AiReviewError("Не удалось проверить хранилище ключей.", true)
             }
         }
     }
 
-    private fun savedKey(): String = try { keys.read() } catch (_: Exception) {
+    private fun savedKey(provider: AiProvider): String = try { account(provider).keys.read() } catch (_: Exception) {
         throw AiReviewError("Не удалось прочитать ключ. Укажите его заново.", true)
-    } ?: throw AiReviewError("Для обзоров нужен личный ключ GigaChat API.", true)
+    } ?: throw AiReviewError(if (provider == AiProvider.CLOUD) "Нужен API-ключ Cloud.ru."
+        else "Для обзоров нужен личный ключ GigaChat API.", true)
 
-    private suspend fun verify(value: String) {
-        try {
-            ai.checkKey(value)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AiReviewError) {
-            throw e
-        } catch (e: HttpFailure) {
-            throw when (e.status) {
-                400, 401, 403 -> AiReviewError("GigaChat отклонил ключ. Проверьте Authorization key для физлиц.", true)
-                429 -> AiReviewError("Слишком много проверок. Повторите через минуту.")
-                else -> AiReviewError("GigaChat временно недоступен. Повторите проверку позже.")
+    private suspend fun <T> request(
+        provider: AiProvider, checking: Boolean = false, block: suspend AiAccount.() -> T,
+    ): T = try {
+        account(provider).block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AiReviewError) {
+        throw e
+    } catch (e: HttpFailure) {
+        val service = provider.title
+        throw when (e.status) {
+            400, 401, 403 -> when {
+                checking && provider == AiProvider.SBER ->
+                    AiReviewError("GigaChat отклонил ключ. Проверьте Authorization key для физлиц.", true)
+                checking || e.status == 401 ->
+                    AiReviewError("$service отклонил запрос. Проверьте ключ и доступ к модели.", true)
+                else -> AiReviewError("$service отклонил запрос к этой модели. Выберите другую модель.")
             }
-        } catch (e: IOException) {
-            throw connectionFailure(e)
-        } catch (_: Exception) {
-            throw AiReviewError("Не удалось проверить ключ. Повторите попытку.")
+            402 -> AiReviewError("Лимит исчерпан или недостаточно средств ($service). Выберите другую модель.")
+            429 -> AiReviewError("Слишком много запросов ($service). Повторите через минуту или выберите другую модель.")
+            else -> AiReviewError("$service временно недоступен. Повторите позже.")
         }
+    } catch (e: IOException) {
+        throw connectionFailure(e, provider)
+    } catch (_: Exception) {
+        throw AiReviewError("Не удалось прочитать ответ сервиса ${provider.title}. Повторите попытку.")
     }
 
-    override suspend fun checkKey() = withContext(Dispatchers.IO) {
-        lock.withLock { verify(savedKey()) }
+    override suspend fun models(provider: AiProvider): List<AiModelInfo> = withContext(Dispatchers.IO) {
+        lock.withLock { request(provider) { client.models(savedKey(provider)) } }
     }
 
-    override suspend fun configure(key: String) = withContext(Dispatchers.IO) {
+    override suspend fun checkKey(model: AiModel) = withContext(Dispatchers.IO) {
+        lock.withLock { request(model.provider, checking = true) {
+            client.checkKey(savedKey(model.provider), model)
+        } }
+    }
+
+    override suspend fun configure(key: String, model: AiModel) = withContext(Dispatchers.IO) {
+        val provider = model.provider
         lock.withLock {
+            val (keys, client) = account(provider)
             val value = key.trim()
             if (key.isNotEmpty()) {
-                if (!Regex("[a-zA-Z0-9+/=]{32,1024}").matches(value))
-                    throw AiReviewError("Проверьте ключ авторизации GigaChat.", true)
-                // Запись только после свежей авторизации. Неверный ключ не заменит рабочий.
-                verify(value)
-            } else ai.clear()
+                when (provider) {
+                    AiProvider.SBER -> if (!Regex("[a-zA-Z0-9+/=]{32,1024}").matches(value))
+                        throw AiReviewError("Проверьте ключ авторизации GigaChat.", true)
+                    AiProvider.CLOUD -> if (value.length !in 32..1024 || !Regex("[A-Za-z0-9_+/=-]+[.][A-Za-z0-9_+/=-]+").matches(value))
+                        throw AiReviewError("Введите Key Secret Cloud.ru без префикса Bearer.", true)
+                }
+                request(provider, checking = true) { client.checkKey(value, model) }
+            } else client.clear()
             try {
                 keys.write(value)
             } catch (_: Exception) {
-                ai.clear()
+                client.clear()
                 throw AiReviewError("Не удалось изменить ключ на устройстве.", true)
             }
-            cache.clear()
+            cache.keys.removeAll { it.model.provider == provider }
+            Unit
         }
     }
 
-    /** Общая с обзорами очередь персонального API. Вызывается только кнопкой поиска частей. */
-    suspend fun proposeFilms(film: ContentDto, candidates: List<ContentDto>): FilmProposal? =
+    suspend fun proposeFilms(film: ContentDto, candidates: List<ContentDto>, model: AiModel): FilmProposal? =
         withContext(Dispatchers.IO) {
             lock.withLock {
-                val key = keys.read() ?: return@withLock null
-                readProposal(ai.complete(key, proposalRequest(film, candidates)), film)
+                request(model.provider) {
+                    val raw = client.complete(savedKey(model.provider), proposalRequest(film, candidates, model))
+                    readProposal(raw, film)
+                }
             }
         }
 
-    override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
+    override suspend fun summary(content: ContentDto, refresh: Boolean, model: AiModel, stage: (AiStage) -> Unit): AiSummary {
         val work = withContext(Dispatchers.Default) { Work(content) }
-        val id = "${content.sourceSite}:${content.sourceId}:${work.year}:${work.series}:${work.title}:${work.original}"
-        // У личного тарифа один поток. Повторное открытие дожидается активного запроса.
+        val id = CacheKey(model, "${content.sourceSite}:${content.sourceId}:${work.year}:${work.series}:${work.title}:${work.original}")
+        // Запрос и все повторы используют одну модель и один ключ. Смена ключа тоже проходит через lock.
         return lock.withLock {
-            val key = withContext(Dispatchers.IO) { savedKey() }
+            val key = withContext(Dispatchers.IO) { savedKey(model.provider) }
             cache[id]?.let { (at, summary) ->
                 if (!refresh && now() - at in 0 until 86_400_000L) return@withLock summary
             }
-            try {
+            request(model.provider) {
                 stage(AiStage.SEARCHING)
                 val found = web.find(work)
                 val count = found.opinions.size
@@ -140,25 +177,10 @@ internal class ReviewRepository(
                     throw AiReviewError(reason)
                 }
                 stage(AiStage.WRITING)
-                val review = ai.write(key, work, found.opinions, found.ending) { stage(AiStage.RETRYING) }
+                val review = client.write(key, work, found.opinions, found.ending, model) { stage(AiStage.RETRYING) }
                 cache[id] = now() to review
                 if (cache.size > 60) cache.remove(cache.keys.first())
                 review
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AiReviewError) {
-                throw e
-            } catch (e: HttpFailure) {
-                throw when (e.status) {
-                    401, 403 -> AiReviewError("GigaChat отклонил ключ. Проверьте его и доступ к Ultra.", true)
-                    402 -> AiReviewError("Токены GigaChat Ultra закончились.")
-                    429 -> AiReviewError("GigaChat занят. Повторите через минуту.")
-                    else -> AiReviewError("GigaChat временно недоступен. Повторите позже.")
-                }
-            } catch (e: IOException) {
-                throw connectionFailure(e)
-            } catch (_: Exception) {
-                throw AiReviewError("Не удалось прочитать ответ. Повторите попытку.")
             }
         }
     }

@@ -38,7 +38,7 @@ class FilmPanelTest {
     private val service = object : FilmOrders {
         override suspend fun find(film: ContentDto) = cycle.ordered(false)
         override suspend fun suggest(query: String, results: List<ContentDto>) = null
-        override suspend fun discover(film: ContentDto, useAi: Boolean) = null
+        override suspend fun discover(film: ContentDto, model: AiModel?) = null
         override suspend fun saveOrder(order: FilmOrder) {}
         override suspend fun watched(cycle: FilmCycle) = setOf(333)
         override suspend fun available(cycle: FilmCycle) = cycle.parts.map { it.kp }.toSet() - 844
@@ -48,6 +48,34 @@ class FilmPanelTest {
     private fun key(key: Key) {
         compose.onNode(isDialog()).performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test fun retryUsesOnlyTheRequestedModel() {
+        val calls = mutableListOf<AiModel?>()
+        val orders = object : FilmOrders by service {
+            override suspend fun discover(film: ContentDto, model: AiModel?): FilmOrder? {
+                calls.add(model)
+                return null
+            }
+        }
+        val ai = object : AiReviews {
+            override suspend fun hasKey(provider: AiProvider) = false
+            override suspend fun checkKey(model: AiModel) = error("No key check")
+            override suspend fun configure(key: String, model: AiModel) = error("No key change")
+            override suspend fun models(provider: AiProvider) = error("No keys")
+            override suspend fun summary(content: ContentDto, refresh: Boolean, model: AiModel, stage: (AiStage) -> Unit) =
+                error("No review")
+        }
+        compose.setContent {
+            CityLinkTheme {
+                FilmPanel(orders, ContentDto(), null, null, true, null, null, {}, {}, {}, ai = ai)
+            }
+        }
+        compose.onNodeWithText(AiModel.ULTRA.label).performClick()
+        compose.onNodeWithText("Cloud.ru").performClick()
+        compose.onNodeWithText("4 708B").performClick()
+        compose.onNodeWithText(AiModel.FOUR.label).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(AiModel.ULTRA, AiModel.FOUR), calls) }
     }
 
     @Test fun remoteSwitchesOrderAndGoesBackToSameMovie() {

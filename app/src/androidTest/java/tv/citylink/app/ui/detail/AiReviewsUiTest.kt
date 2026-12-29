@@ -3,6 +3,9 @@ package tv.citylink.app.ui.detail
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,15 +33,18 @@ class AiReviewsUiTest {
         ),
         7, listOf("MyShows", "Metacritic"),
     )
+    private val models = mutableListOf<AiModel>()
     private val requests = mutableListOf<Boolean>()
     private var reply: suspend () -> AiSummary = { summary }
 
     private fun open(pending: AiStage = AiStage.WRITING) {
         val repo = object : AiReviews {
-            override suspend fun hasKey() = true
-            override suspend fun checkKey() {}
-            override suspend fun configure(key: String) {}
-            override suspend fun summary(content: ContentDto, refresh: Boolean, stage: (AiStage) -> Unit): AiSummary {
+            override suspend fun hasKey(provider: AiProvider) = true
+            override suspend fun checkKey(model: AiModel) {}
+            override suspend fun configure(key: String, model: AiModel) {}
+            override suspend fun models(provider: AiProvider) = AiModel.entries.filter { it.provider == provider }.map { AiModelInfo(it) }
+            override suspend fun summary(content: ContentDto, refresh: Boolean, model: AiModel, stage: (AiStage) -> Unit): AiSummary {
+                models.add(model)
                 requests.add(refresh)
                 stage(pending)
                 return reply()
@@ -58,6 +64,34 @@ class AiReviewsUiTest {
         compose.runOnIdle { assertTrue(requests.isEmpty()) }
         compose.onNodeWithText("AI").performClick()
         compose.waitForIdle()
+    }
+
+    @Test fun switchesOnceAndUsesCacheWhenReturning() {
+        open()
+        compose.onNodeWithText("3 Ultra ▾").performClick()
+        compose.onNodeWithText("Cloud.ru").performClick()
+        compose.onNodeWithText("4 708B").performClick()
+        compose.onNodeWithText("4 708B ▾").performClick()
+        compose.onNodeWithText("Сбер").performClick()
+        compose.onNodeWithText("3 Ultra").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(AiModel.ULTRA, AiModel.FOUR, AiModel.ULTRA), models)
+            assertEquals(listOf(false, false, false), requests)
+        }
+        compose.onNodeWithContentDescription("Закрыть AI").performClick()
+    }
+
+    @Test fun longPressDoesNotStartDefaultRequest() {
+        var clicks = 0
+        var picks = 0
+        val focus = FocusRequester()
+        compose.setContent { CityLinkTheme { AiButton({ clicks++ }, Modifier.focusRequester(focus), onChoose = { picks++ }) } }
+        val button = compose.onNodeWithText("AI")
+        button.performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(0, clicks); assertEquals(1, picks) }
+        compose.runOnIdle { focus.requestFocus() }
+        button.assertIsFocused().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(950); keyUp(Key.DirectionCenter) }
+        compose.runOnIdle { assertEquals(0, clicks); assertEquals(2, picks) }
     }
 
     @Test fun readsOverviewRefreshesAndCloses() {

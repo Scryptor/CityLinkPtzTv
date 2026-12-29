@@ -2,6 +2,7 @@ package tv.citylink.app.ai
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import tv.citylink.app.data.AiModel
 import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.filmName
@@ -38,9 +39,12 @@ private const val cyclePrompt = """
 В name укажи короткое русское название киносерии. В films перечисли основные выпущенные полнометражные фильмы по дате мировой премьеры от первого к последнему, включая заданный фильм. Для каждого нужны русское прокатное название, оригинальное название и год. Названия из каталога могут быть посторонними, используй только точные совпадения. Список кандидатов может быть неполным.
 Не включай сериалы, спецвыпуски, ремейки с отдельной историей, документальные фильмы, спин-оффы, другие фильмы общей вселенной и ещё не вышедшие части. Не объединяй разные перезапуски. Не придумывай названия или даты.
 Если общепринятый порядок по сюжету отличается от порядка премьеры, в story укажи все номера фильмов из films, начиная с 1, в сюжетном порядке без повторов. Если порядок тот же или неоднозначен, верни пустой story. Если фильм отдельный, сам является ответвлением или есть сомнения в составе основной серии, верни пустые массивы и пустое имя.
+
+Сначала восстанови полную серию по знаниям о кино, включая все основные части до и после этого фильма. Список candidates дан лишь для уточнения написания, это НЕ ограничение списка films. Включи отсутствующие в candidates части. Проверь, что нет пропусков, добавь все номерные эпизоды. Если продолжений и предысторий нет, верни пустой films.
+Перед ответом отдельно сравни нумерацию эпизодов и время событий с порядком премьер. При наличии приквелов, события которых происходят раньше, заполни story индексами из films в порядке событий. Сами films всегда оставляй по возрастанию года премьеры.
 """
 
-internal fun proposalRequest(film: ContentDto, candidates: List<ContentDto>): JsonObject {
+internal fun proposalRequest(film: ContentDto, candidates: List<ContentDto>, model: AiModel = AiModel.ULTRA): JsonObject {
     fun fields(card: ContentDto) = buildJsonObject {
         put("title", card.title.take(140))
         put("original", card.originalTitle.take(140))
@@ -51,17 +55,7 @@ internal fun proposalRequest(film: ContentDto, candidates: List<ContentDto>): Js
         put("today", java.time.LocalDate.now().toString())
         putJsonArray("candidates") { candidates.take(20).forEach { add(fields(it)) } }
     }
-    return buildJsonObject {
-        put("model", "GigaChat-3-Ultra")
-        put("temperature", 0.05)
-        put("max_tokens", 1450)
-        put("function_call", "none")
-        put("response_format", cycleFormat)
-        putJsonArray("messages") {
-            addJsonObject { put("role", "system"); put("content", cyclePrompt) }
-            addJsonObject { put("role", "user"); put("content", data.toString()) }
-        }
-    }
+    return chatRequest(model, ChatTask.FILMS, cycleFormat, cyclePrompt, data)
 }
 
 internal fun readProposal(raw: String, film: ContentDto): FilmProposal? {
