@@ -2,14 +2,16 @@ package tv.citylink.app.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.citylink.app.data.AppSettings
 import tv.citylink.app.data.ContentRepository
 import tv.citylink.app.data.Result
@@ -17,12 +19,14 @@ import tv.citylink.app.data.SkipMode
 import tv.citylink.app.data.SkipRepository
 import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.FilmContinuation
+import tv.citylink.app.data.FilmPart
 import tv.citylink.app.data.ListPlayback
 import tv.citylink.app.data.WatchStep
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.domain.EpisodeLogic
+import tv.citylink.app.domain.FilmProgress
 import tv.citylink.app.domain.ProgressLogic
 import tv.citylink.app.domain.SeekAccel
 import tv.citylink.app.domain.SkipAction
@@ -64,6 +68,8 @@ data class PlayerUiState(
     val countdown: Int? = null,
     val continuation: FilmContinuation? = null,
     val listOffer: WatchStep? = null,
+    val filmExit: FilmExitPrompt? = null,
+    val playNext: NextPlayback? = null,
     val seekTarget: Long? = null,
     val exit: Boolean = false,
     val isSeries: Boolean = false,
@@ -73,7 +79,7 @@ data class PlayerUiState(
     val panel: PanelUi? = null,
     val mark: MarkUi? = null,
 ) {
-    val modalVisible: Boolean get() = continuation != null || listOffer != null || error != null || countdown != null || panel != null || mark != null
+    val modalVisible: Boolean get() = filmExit != null || continuation != null || listOffer != null || error != null || countdown != null || panel != null || mark != null
 
     val speedLabel: String get() =
         if (speed % 1f == 0f) "%.1f".format(java.util.Locale.US, speed) else "%.2f".format(java.util.Locale.US, speed).trimEnd('0')
@@ -98,6 +104,9 @@ class PlayerViewModel(
     private val nextFilm: suspend (ContentDto) -> FilmContinuation? = { null },
     private val listEntryId: Int = 0,
     private val lists: ListPlayback? = null,
+    private val localFilms: Boolean = false,
+    private val resolveFilm: suspend (FilmPart) -> ContentDto? = { null },
+    private val poster: (ContentDto) -> String? = { null },
 ) : ViewModel() {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -136,9 +145,9 @@ class PlayerViewModel(
     private val saver = ProgressSaver(
         viewModelScope,
         intervalMs = { settings.value.saveIntervalMs.toLong() },
-    ) { ep, pos, dur ->
-        val saved = watch.saveProgress(contentId, ep, pos, dur) is Result.Ok
-        if (saved && step != null && ProgressLogic.isFinished(pos, dur) &&
+    ) { ep, pos, dur, filmCompleted ->
+        val saved = watch.saveProgress(contentId, ep, pos, dur, filmCompleted) is Result.Ok
+        if (saved && step != null && (filmCompleted ?: ProgressLogic.isFinished(pos, dur)) &&
             content?.let { EpisodeLogic.next(it, ep) == null } == true
         ) {
             lists?.finish(listEntryId)
@@ -156,6 +165,10 @@ class PlayerViewModel(
             }
             override fun onPlayingChanged(playing: Boolean) {
                 if (!isCurrentEpisodeLoaded) return
+                if (playing && _state.value.filmExit != null) {
+                    engine.pause()
+                    return
+                }
                 _state.update { it.copy(playing = playing) }
                 if (playing) {
                     publishVoiceStatus(EpisodeVoiceStatus.PLAYING)
@@ -166,7 +179,7 @@ class PlayerViewModel(
                 else viewModelScope.launch { snapshot(false); saver.flush() }
             }
             override fun onEnded() {
-                if (isCurrentEpisodeLoaded) handleEnded()
+                if (isCurrentEpisodeLoaded && _state.value.filmExit == null && !leaving) handleEnded()
             }
             override fun onError(error: EngineError) {
                 if (isCurrentEpisodeLoaded) handleError(error)
@@ -211,7 +224,7 @@ class PlayerViewModel(
 
     /** Раз в ~секунду, пока экран виден (цикл живёт в PlayerScreen, а не здесь). */
     fun tick() {
-        if (!isCurrentEpisodeLoaded) return
+        if (!isCurrentEpisodeLoaded || _state.value.filmExit != null) return
         _state.update { it.copy(positionMs = engine.positionMs, durationMs = engine.durationMs) }
         snapshot(engine.isPlaying)
         checkSkip()
@@ -219,9 +232,16 @@ class PlayerViewModel(
 
     private fun snapshot(playing: Boolean) {
         val ep = episode ?: return
-        if (!isCurrentEpisodeLoaded) return
+        if (!isCurrentEpisodeLoaded || _state.value.filmExit != null) return
         if (engine.positionMs > 0) sessionPositions[ep.id] = engine.positionMs to engine.durationMs
-        saver.onTick(ep.id, (engine.positionMs / 1000).toInt(), (engine.durationMs / 1000).toInt(), playing)
+        recordPosition(ep.id, engine.positionMs, engine.durationMs, playing)
+    }
+
+    private fun recordPosition(id: Int, pos: Long, dur: Long, playing: Boolean) {
+        val completed = if (localFilms && content?.isFilm == true) {
+            ProgressLogic.filmProgress(pos, dur, settings.value) == FilmProgress.FINISHED
+        } else null
+        saver.onTick(id, (pos / 1000).toInt(), (dur / 1000).toInt(), playing, completed)
     }
 
     private fun currentSeason(): SeasonDto? {
@@ -336,10 +356,12 @@ class PlayerViewModel(
     }
 
     private fun startFor(ep: EpisodeDto, resume: Boolean, c: ContentDto): Long {
+        val film = localFilms && c.isFilm
         sessionPositions[ep.id]?.let { (pos, dur) ->
+            if (film) return if (ProgressLogic.filmProgress(pos, dur, settings.value) == FilmProgress.FINISHED) 0L else pos
             return if (ProgressLogic.isFinished((pos / 1000).toInt(), (dur / 1000).toInt())) 0L else pos
         }
-        return if (resume) ProgressLogic.startPosition(ep, c.watchProgress) else 0L
+        return if (resume) ProgressLogic.startPosition(ep, c.watchProgress, film) else 0L
     }
 
     private fun buttonsFor(c: ContentDto): List<PlayerButton> =
@@ -384,17 +406,21 @@ class PlayerViewModel(
     private fun handleEnded() {
         val c = content ?: return
         val ep = episode ?: return
+        val next = EpisodeLogic.next(c, ep.id)
+        val finalItem = c.isFilm || (step != null && next == null)
+        // До первого suspend: во время сохранения движок может прислать ещё одну паузу
+        // с позицией за долю секунды до конца. Она не должна отменить досмотр.
+        if (finalItem) {
+            engineEpisodeId = null
+            seek.cancel()
+            voice.clear(voiceOwner)
+        }
+        val dur = engine.durationMs.takeIf { it > 0 } ?: engine.positionMs
+        recordPosition(ep.id, dur, dur, false)
         viewModelScope.launch {
-            val dur = (engine.durationMs / 1000).toInt()
-            saver.onTick(ep.id, dur, dur, false)
             saver.flush()
-            if (engineEpisodeId != ep.id) return@launch
-            val next = EpisodeLogic.next(c, ep.id)
-            if (c.isFilm || (step != null && next == null)) {
-                // После естественного конца фиксируем досмотр один раз. Последующие тики и
-                // ON_STOP не должны заменить его более ранней позицией из движка.
-                engineEpisodeId = null
-                voice.clear(voiceOwner)
+            if (leaving || episode?.id != ep.id) return@launch
+            if (finalItem) {
                 // Пока шёл фильм, с другого устройства могли переставить или удалить следующий пункт.
                 val listOffer = if (step != null) lists?.step(listEntryId)?.takeIf { it.next != null } else null
                 val offer = if (step == null) nextFilm(c) else null
@@ -432,7 +458,7 @@ class PlayerViewModel(
         engine.seekTo(ms)
         _state.update { it.copy(positionMs = ms, seekTarget = null) }
         val ep = episode ?: return
-        saver.onTick(ep.id, (ms / 1000).toInt(), (engine.durationMs / 1000).toInt(), false)
+        recordPosition(ep.id, ms, engine.durationMs, false)
         viewModelScope.launch { saver.flush() }
     }
 
@@ -445,7 +471,7 @@ class PlayerViewModel(
 
     fun onTouchSeekStart(fraction: Float) {
         val s = _state.value
-        if (s.exit || s.continuation != null || s.listOffer != null || loading || engine.durationMs <= 0) return
+        if (s.exit || s.filmExit != null || s.continuation != null || s.listOffer != null || loading || engine.durationMs <= 0) return
         if (s.error != null || s.countdown != null || s.panel != null) return
         val canScrub = s.mark?.let { it.step != MarkStep.CHOOSE } ?: s.controlsVisible
         if (!canScrub) return
@@ -579,6 +605,10 @@ class PlayerViewModel(
     fun onKey(key: PlayerKey, repeat: Boolean): Boolean {
         val s = _state.value
         if (s.exit || leaving) return true
+        if (s.filmExit != null) {
+            if (key == PlayerKey.BACK && !repeat) cancelFilmExit()
+            return true
+        }
         if (s.continuation != null || s.listOffer != null) {
             if (key == PlayerKey.BACK) requestExit()
             return true
@@ -763,17 +793,104 @@ class PlayerViewModel(
     // ---------- выход, жизненный цикл ----------
 
     fun requestExit() {
-        if (leaving) return
+        val s = _state.value
+        if (leaving || s.filmExit != null) return
+        onTouchSeekEnd(commit = false)
+        seek.commitNow()
+        val c = content
+        if (localFilms && c?.isFilm == true && isCurrentEpisodeLoaded && !s.modalVisible) {
+            val position = engine.positionMs
+            val duration = engine.durationMs
+            if (ProgressLogic.filmProgress(position, duration, settings.value) == FilmProgress.ASK_ON_EXIT) {
+                askFilmExit(c, position, duration)
+                return
+            }
+        }
         leaving = true
         loadJob?.cancel()
         voice.clear(voiceOwner)
-        onTouchSeekEnd(commit = false)
         viewModelScope.launch {
-            seek.commitNow()
             snapshot(false)
             saver.flush()
             _state.update { it.copy(exit = true) }
         }
+    }
+
+    private fun askFilmExit(c: ContentDto, position: Long, duration: Long) {
+        val prompt = FilmExitPrompt(c.title, poster(c), position, duration, engine.isPlaying)
+        recordPosition(engineEpisodeId ?: return, position, duration, false)
+        hideControls()
+        clearSkip()
+        _state.update { it.copy(filmExit = prompt.copy(busy = true), playing = false, seekTarget = null) }
+        engine.pause()
+        viewModelScope.launch {
+            // Приоритет у списка, даже если текущий пункт успели удалить с другого устройства.
+            val ready = try {
+                if (listEntryId > 0) prompt.copy(list = lists?.step(listEntryId))
+                else prompt.copy(sequel = nextFilm(c))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                prompt
+            }
+            _state.update { it.copy(filmExit = ready) }
+        }
+    }
+
+    fun cancelFilmExit() {
+        val prompt = _state.value.filmExit ?: return
+        if (prompt.busy || leaving) return
+        _state.update { it.copy(filmExit = null) }
+        if (prompt.wasPlaying) engine.play()
+    }
+
+    /** Сначала подтверждаем запись, только затем закрываем плеер или переходим дальше. */
+    fun confirmFilmExit(markWatched: Boolean, playNext: Boolean = false) {
+        val prompt = _state.value.filmExit ?: return
+        val ep = episode ?: return
+        if (leaving || prompt.busy || (playNext && (!markWatched || prompt.nextTitle == null))) return
+        _state.update { it.copy(filmExit = prompt.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            val destination = if (playNext) resolveNext(prompt) ?: return@launch else null
+            val position = if (markWatched) prompt.durationMs else prompt.positionMs
+            recordPosition(ep.id, position, prompt.durationMs, false)
+            if (!saver.flush()) {
+                recordPosition(ep.id, prompt.positionMs, prompt.durationMs, false)
+                _state.update { it.copy(filmExit = prompt.copy(error = "Не удалось сохранить просмотр. Попробуйте ещё раз.")) }
+                return@launch
+            }
+            // ON_STOP и onCleared больше не должны записать старую позицию поверх отметки.
+            leaving = true
+            engineEpisodeId = null
+            voice.clear(voiceOwner)
+            _state.update { it.copy(filmExit = null, exit = destination == null, playNext = destination) }
+        }
+    }
+
+    private suspend fun resolveNext(prompt: FilmExitPrompt): NextPlayback? {
+        var retry = prompt.copy(error = "Не удалось открыть продолжение. Попробуйте ещё раз.")
+        val target = try {
+            withTimeoutOrNull(14_000) {
+                val next = prompt.list?.next
+                if (next != null) {
+                    val latest = lists?.step(listEntryId)
+                    if (latest?.next?.id == next.id) NextPlayback.ListItem(next.id)
+                    else {
+                        retry = prompt.copy(list = latest, error = "Список изменился. Выберите действие ещё раз.")
+                        null
+                    }
+                } else {
+                    val part = prompt.sequel?.next ?: return@withTimeoutOrNull null
+                    resolveFilm(part)?.let { NextPlayback.Film(it, part.kp) }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (target == null) _state.update { it.copy(filmExit = retry) }
+        return target
     }
 
     /** Home/сон приставки: пауза и немедленное сохранение. */

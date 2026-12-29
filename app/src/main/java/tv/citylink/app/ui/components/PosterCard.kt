@@ -1,7 +1,9 @@
 package tv.citylink.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -37,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.CardScale
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -60,15 +65,22 @@ fun PosterCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     requestFocus: Boolean = false,
+    keepHighlight: Boolean = false,
     width: Dp? = CARD_WIDTH,
 ) {
     val container = LocalAppContainer.current
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val hasFocus by interaction.collectIsFocusedAsState()
+    val focused = hasFocus || keepHighlight
+    val focusProgress = animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = tween(160),
+        label = "posterFocus",
+    )
     val badges = remember(item) { cardBadges(item) }
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(focused) { if (focused) onFocus() }
+    LaunchedEffect(hasFocus) { if (hasFocus) onFocus() }
     if (requestFocus) LaunchedEffect(Unit) { focusRequester.requestFocusWhenReady() }
 
     Column(
@@ -84,6 +96,15 @@ fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                // Нижняя кромка всегда над подписью. На крупной плитке ограничиваем
+                // рост свободным местом над первым рядом, в том числе в поиске.
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    val zoom = 1f + minOf(0.04f, 12.dp.toPx() / size.height.coerceAtLeast(1f)) * focusProgress.value
+                    scaleX = zoom
+                    scaleY = zoom
+                }
+                .then(if (focused) Modifier.border(3.dp, Color.White, shape) else Modifier)
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { e ->
                     // Кнопка Menu на пульте = долгое нажатие
@@ -93,8 +114,8 @@ fun PosterCard(
                 },
             interactionSource = interaction,
             shape = CardDefaults.shape(shape),
-            scale = CardDefaults.scale(focusedScale = 1.08f),
-            border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape)),
+            scale = CardScale.None,
+            border = CardDefaults.border(focusedBorder = Border.None),
             colors = CardDefaults.colors(containerColor = Palette.Card),
         ) {
             Box(Modifier.fillMaxSize()) {

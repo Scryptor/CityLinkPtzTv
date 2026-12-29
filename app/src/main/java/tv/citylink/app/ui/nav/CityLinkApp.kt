@@ -1,19 +1,16 @@
 package tv.citylink.app.ui.nav
 
-import tv.citylink.app.ui.components.requestFocusWhenReady
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,13 +29,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -58,15 +54,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.tv.material3.DrawerValue
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.NavigationDrawer
-import androidx.tv.material3.NavigationDrawerItem
-import androidx.tv.material3.NavigationDrawerItemDefaults
-import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
-import androidx.tv.material3.rememberDrawerState
 import tv.citylink.app.AppContainer
 import tv.citylink.app.BuildConfig
 import tv.citylink.app.ui.LocalAppContainer
@@ -75,7 +64,7 @@ import tv.citylink.app.ui.cameras.CameraWatchScreen
 import tv.citylink.app.ui.cameras.cameraGridViewModel
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.isTelevision
-import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.CityLinkTheme
 import tv.citylink.app.ui.theme.Palette
 import tv.citylink.app.ui.tv.TvScreen
@@ -84,7 +73,7 @@ import tv.citylink.app.update.ReleaseHost
 import tv.citylink.app.update.UpdateBanner
 import tv.citylink.app.update.rememberUpdateViewModel
 
-private data class TopItem(val route: Any, val label: String, val icon: ImageVector)
+internal data class TopItem(val route: Any, val label: String, val icon: ImageVector)
 
 private fun topItems(hasTv: Boolean) = buildList {
     add(TopItem(Home, "Главная", Icons.Filled.Home))
@@ -125,9 +114,11 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
             val nav = rememberNavController()
             val entry by nav.currentBackStackEntryAsState()
             val dest = entry?.destination
+            val detailScale = rememberUpdatedState(settings.detailScale)
+            val tvLayout = isTelevision()
             var exitDialog by remember { mutableStateOf(false) }
             val window = (LocalContext.current as? Activity)?.window
-            val tablet = BuildConfig.FLAVOR == "standalone" && !isTelevision()
+            val tablet = BuildConfig.FLAVOR == "standalone" && !tvLayout
             val playing = dest?.hasRoute(Player::class) == true || dest?.hasRoute(TvWatch::class) == true ||
                 dest?.hasRoute(CameraWatch::class) == true
             LaunchedEffect(window, tablet, playing) {
@@ -149,46 +140,41 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
             }
 
             Box(Modifier.fillMaxSize().background(Palette.Bg)) {
-                NavigationDrawer(
-                    drawerContent = { value ->
-                        if (dest.isTopLevel(topItems)) {
-                            Drawer(value == DrawerValue.Open, dest, topItems) { nav.navigateTop(it) }
-                        }
-                    },
-                    drawerState = rememberDrawerState(DrawerValue.Closed),
+                val select = remember(nav) { { route: Any -> nav.navigateTop(route) } }
+                NavHost(
+                    navController = nav,
+                    startDestination = Home,
+                    enterTransition = { fadeIn(tween(200)) },
+                    exitTransition = { fadeOut(tween(150)) },
+                    popEnterTransition = { fadeIn(tween(200)) },
+                    popExitTransition = { fadeOut(tween(150)) },
                 ) {
-                    NavHost(
-                        navController = nav,
-                        startDestination = Home,
-                        enterTransition = { fadeIn(tween(200)) },
-                        exitTransition = { fadeOut(tween(150)) },
-                        popEnterTransition = { fadeIn(tween(200)) },
-                        popExitTransition = { fadeOut(tween(150)) },
-                    ) {
-                        composable<Home> { screens.home(nav) }
-                        composable<Search> { screens.search(nav) }
-                        composable<Catalog> { screens.catalog(nav) }
-                        if (hasTv) {
-                            composable<Tv> { TvScreen(nav, it) }
-                            composable<TvWatch> { TvWatchScreen(nav, it) }
-                            composable<Cameras> { entry ->
+                    composable<Home> { AppDrawer(topItems, Home, select) { screens.home(nav) } }
+                    composable<Search> { AppDrawer(topItems, Search, select) { screens.search(nav) } }
+                    composable<Catalog> {
+                        if (tvLayout) {
+                            CatalogLayer(screens, detailScale) { child ->
+                                AppDrawer(topItems, Catalog, select) { screens.catalog(child) }
+                            }
+                        } else {
+                            AppDrawer(topItems, Catalog, select) { screens.catalog(nav) }
+                        }
+                    }
+                    if (hasTv) {
+                        composable<Tv> { entry -> AppDrawer(topItems, Tv, select) { TvScreen(nav, entry) } }
+                        composable<TvWatch> { TvWatchScreen(nav, it) }
+                        composable<Cameras> { entry ->
+                            AppDrawer(topItems, Cameras, select) {
                                 CameraScreen(cameraGridViewModel(entry)) { id, onlyFavorites ->
                                     if (nav.currentBackStackEntry == entry) nav.navigate(CameraWatch(id, onlyFavorites))
                                 }
                             }
-                            composable<CameraWatch> { CameraWatchScreen(nav, it) }
                         }
-                        composable<Library> { screens.library(nav) }
-                        composable<Settings> { screens.settings(nav) }
-                        composable<Detail> {
-                            val d = LocalDensity.current
-                            val dd = remember(d, settings.detailScale) {
-                                Density(d.density * settings.detailScale / 100f, d.fontScale)
-                            }
-                            CompositionLocalProvider(LocalDensity provides dd) { screens.detail(nav, it) }
-                        }
-                        composable<Player> { screens.player(nav, it) }
+                        composable<CameraWatch> { CameraWatchScreen(nav, it) }
                     }
+                    composable<Library> { AppDrawer(topItems, Library, select) { screens.library(nav) } }
+                    composable<Settings> { AppDrawer(topItems, Settings, select) { screens.settings(nav) } }
+                    mediaDestinations(nav, screens, detailScale)
                 }
             }
 
@@ -203,48 +189,6 @@ fun CityLinkApp(container: AppContainer, screens: AppScreens) {
                 LaunchedEffect(Unit) { updates.checkOnStart() }
                 if (!dest.isRoute(Player(0, 0))) Box(Modifier.fillMaxSize()) { UpdateBanner(updates) }
             }
-        }
-    }
-}
-
-@Composable
-private fun NavigationDrawerScope.Drawer(
-    open: Boolean,
-    dest: NavDestination?,
-    topItems: List<TopItem>,
-    onSelect: (Any) -> Unit,
-) {
-    val selectedIdx = topItems.indexOfFirst { dest.isRoute(it.route) }.coerceAtLeast(0)
-    val selectedRequester = remember { FocusRequester() }
-    Column(
-        Modifier
-            .fillMaxHeight()
-            .background(
-                if (open) Brush.horizontalGradient(listOf(Palette.Surface, Palette.Surface.copy(alpha = 0.92f)))
-                else Brush.horizontalGradient(listOf(Palette.Bg, Palette.Bg)),
-            )
-            .padding(horizontal = 12.dp, vertical = 27.dp)
-            // Вход в меню (← с края контента) — всегда на текущий раздел, а не на ближайший по высоте пункт
-            .focusProperties { enter = { selectedRequester } }
-            .focusGroup(),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-    ) {
-        topItems.forEachIndexed { i, item ->
-            val click = { if (i != selectedIdx) onSelect(item.route) }
-            val focusModifier = if (i == selectedIdx) Modifier.focusRequester(selectedRequester) else Modifier
-            NavigationDrawerItem(
-                selected = i == selectedIdx,
-                onClick = click,
-                leadingContent = { Icon(item.icon, contentDescription = if (!open) item.label else null) },
-                modifier = focusModifier.onTouchClick(click),
-                colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = Palette.AccentDim,
-                    selectedContentColor = Color.White,
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black,
-                    contentColor = Palette.TextDim,
-                ),
-            ) { Text(item.label) }
         }
     }
 }

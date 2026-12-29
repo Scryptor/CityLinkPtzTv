@@ -24,7 +24,14 @@ data class LibraryResponse(
 data class StreamResponse(val url: String = "", val directUrl: String = "")
 
 @Serializable
-data class ProgressRequest(val contentId: Int, val episodeId: Int, val position: Int, val duration: Int)
+data class ProgressRequest(
+    val contentId: Int,
+    val episodeId: Int,
+    val position: Int,
+    val duration: Int,
+    /** Решение плеера для фильма в автономном режиме. null оставляет обычный порог. */
+    @kotlinx.serialization.Transient val filmCompleted: Boolean? = null,
+)
 
 @Serializable
 data class LibraryUpsertRequest(val status: String? = null, val rating: Int? = null)
@@ -41,4 +48,7 @@ data class AppVersionDto(
 )
 
 @Serializable
-data class StatusResponse(val status: String = "")
+data class StatusResponse(
+    val status: String = "",
+    @kotlinx.serialization.Transient val libraryStatus: String? = null,
+)

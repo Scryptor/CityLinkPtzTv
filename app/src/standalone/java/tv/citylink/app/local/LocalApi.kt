@@ -91,9 +91,8 @@ class LocalApi(
     }
 
     override suspend fun saveProgress(body: ProgressRequest): StatusResponse = guard {
-        // «Досмотрено»: последние 10% серии, но не более 300 с.
-        val completed = ProgressLogic.isFinished(body.position, body.duration)
-        db.write {
+        val completed = body.filmCompleted ?: ProgressLogic.isFinished(body.position, body.duration)
+        val libraryStatus = db.write {
             exec(
                 """INSERT INTO watch_progress (content_id, episode_id, position_sec, duration_sec, completed, watched_at)
                    VALUES (?, ?, ?, ?, ?, ?)
@@ -113,8 +112,12 @@ class LocalApi(
                 body.contentId, now, now,
             )
             if (completed) onEpisodeCompleted(body.contentId, body.episodeId)
+            // В карточке нет признака manual. Возвращаем фактический статус фильма после записи.
+            if (body.filmCompleted != null) {
+                one("SELECT status FROM user_library WHERE content_id = ?", body.contentId) { it.str(0) }
+            } else null
         }
-        StatusResponse("ok")
+        StatusResponse("ok", libraryStatus)
     }
 
     private fun Tx.onEpisodeCompleted(contentId: Int, episodeId: Int) {

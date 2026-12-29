@@ -1,10 +1,14 @@
 package tv.citylink.app.local
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +16,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
+import tv.citylink.app.data.Result
+import tv.citylink.app.data.WatchRepository
+import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.GenreDto
 import tv.citylink.app.data.api.dto.LibraryUpsertRequest
@@ -115,7 +122,7 @@ class LocalApiTest {
     @Test fun `progress for recent searches follows selected season and reset without full detail sync`() = runBlocking {
         serveSeries()
         val c = resolved()
-        val watchRepo = tv.citylink.app.data.WatchRepository(api)
+        val watchRepo = WatchRepository(api)
         watch(c, 3, 5)
         val progress = watchRepo.progressFor(listOf(c.id)).getValue(c.id)
         assertEquals(2, progress.seasonNum)
@@ -143,6 +150,46 @@ class LocalApiTest {
         val c = resolved()
         watch(c, 0, pos = 100, dur = 240) // порог min(24, 300) = 24 с; осталось 140
         assertFalse(episodes(api.content(c.id))[0].watched)
+    }
+
+    @Test fun `film stays resumable inside the old threshold until completion is confirmed`() = runBlocking {
+        serveSeries()
+        val film = api.resolve(card().copy(sourceSite = "video"))
+        val (first, other) = episodes(film)
+        val repo = WatchRepository(api)
+        val event = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5000) { repo.events.first() } }
+        assertEquals(Result.Ok(Unit), repo.saveProgress(film.id, other.id, 7100, 7200, filmCompleted = false))
+        val saved = event.await()
+        assertEquals(false, saved.filmCompleted)
+        assertEquals("watching", saved.libraryStatus)
+        assertEquals(7100, api.continueWatching().items.single().watchProgress?.positionSec)
+        assertEquals(7100, api.library("watching", null, 1).items.single().watchProgress?.positionSec)
+        assertFalse(episodes(api.content(film.id)).any { it.watched })
+
+        // Другая версия, до конца ещё 10 минут. Закрывается весь фильм.
+        assertEquals(Result.Ok(Unit), repo.saveProgress(film.id, first.id, 6600, 7200, filmCompleted = true))
+        assertTrue(api.continueWatching().items.isEmpty())
+        assertTrue(repo.progressFor(listOf(film.id)).isEmpty())
+        assertEquals(film.id, api.library("completed", null, 1).items.single().id)
+        assertTrue(episodes(api.content(film.id)).first().watched)
+    }
+
+    @Test fun `film confirmation preserves manual library status and rating`() = runBlocking {
+        serveSeries()
+        val film = api.resolve(card().copy(sourceSite = "video"))
+        api.libraryUpsert(film.id, LibraryUpsertRequest(status = "planned", rating = 7))
+        val request = ProgressRequest(film.id, episodes(film).first().id, 6600, 7200)
+        api.saveProgress(request.copy(filmCompleted = false))
+        assertEquals("planned", api.content(film.id).libraryStatus)
+        assertEquals("planned", api.saveProgress(request.copy(filmCompleted = true)).libraryStatus)
+        assertEquals(7, api.library("planned", null, 1).items.single().libraryRating)
+        assertTrue(api.continueWatching().items.isEmpty())
+    }
+
+    @Test fun `film decision is local and does not change progress JSON`() {
+        val request = ProgressRequest(1, 2, 6600, 7200)
+        val wire = ApiJson.encodeToString(ProgressRequest.serializer(), request.copy(filmCompleted = true))
+        assertEquals(request, ApiJson.decodeFromString(ProgressRequest.serializer(), wire))
     }
 
     @Test fun `finishing the last episode completes the title`() = runBlocking {

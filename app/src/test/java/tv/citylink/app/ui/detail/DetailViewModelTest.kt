@@ -23,6 +23,7 @@ import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.WatchProgressDto
 import tv.citylink.app.data.api.fixture
 import tv.citylink.app.testutil.TestListPlayback
@@ -139,6 +140,50 @@ class DetailViewModelTest {
         val vm = vm()
         advanceUntilIdle()
         assertEquals("Смотреть", vm.state.value.playLabel)
+    }
+
+    @Test fun filmResumeNearEndAndCompletionAcrossVersions() = runTest(main.dispatcher) {
+        val saved = WatchProgressDto(episodeId = 1, positionSec = 7100, durationSec = 7200)
+        val season = SeasonDto(
+            episodes = listOf(ep(1, 0, 1, pos = 7100, dur = 7200), ep(2, 0, 2)),
+            latestProgress = saved,
+        )
+        api.onContent = {
+            ContentDto(id = 7, contentType = "film", seasons = listOf(season), watchProgress = saved)
+        }
+        api.onSaveProgress = { StatusResponse("ok", libraryStatus = if (it.filmCompleted == true) "completed" else "watching") }
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals("Продолжить (1:58:20)", vm.state.value.playLabel)
+        watch.saveProgress(7, 2, 7080, 7200, filmCompleted = false)
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.playTarget?.id)
+        assertEquals("Продолжить (1:58:00)", vm.state.value.playLabel)
+        assertFalse(vm.state.value.playTarget!!.watched)
+        watch.saveProgress(7, 2, 6600, 7200, filmCompleted = true)
+        advanceUntilIdle()
+        val film = vm.state.value.content!!
+        assertEquals("Смотреть", vm.state.value.playLabel)
+        assertEquals("completed", film.libraryStatus)
+        assertNull(film.watchProgress)
+        assertNull(film.seasons.single().latestProgress)
+        val versions = film.seasons.single().episodes
+        assertTrue(versions.all { it.positionSec == 0 && it.durationSec == 0 })
+        assertEquals(listOf(2), versions.filter { it.watched }.map { it.id })
+        assertEquals(1, api.calls.count { it == "content:7" })
+    }
+
+    @Test fun filmConfirmationShowsManualWatchingStatusFromLibrary() = runTest(main.dispatcher) {
+        api.onContent = { series(listOf(ep(1, 0, 1)), status = "watching", rating = 8).copy(contentType = "film") }
+        api.onSaveProgress = { StatusResponse("ok", libraryStatus = "watching") }
+        val vm = vm()
+        advanceUntilIdle()
+        watch.saveProgress(7, 1, 6600, 7200, filmCompleted = true)
+        advanceUntilIdle()
+        assertEquals("watching", vm.state.value.content!!.libraryStatus)
+        assertEquals(8, vm.state.value.content!!.libraryRating)
+        assertNull(vm.state.value.content!!.watchProgress)
+        assertTrue(vm.state.value.playTarget!!.watched)
     }
 
     @Test fun progressEventUpdatesEpisodeLocally() = runTest(main.dispatcher) {

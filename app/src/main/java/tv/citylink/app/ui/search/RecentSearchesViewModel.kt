@@ -24,7 +24,11 @@ internal class RecentSearchesViewModel(
         val progress = watch.progressFor(entries.map { it.contentId })
         entries.map { entry ->
             val saved = progress[entry.contentId]?.takeIf {
-                it.episodeId > 0 && !it.completed && !ProgressLogic.isFinished(it.positionSec, it.durationSec)
+                when {
+                    it.episodeId <= 0 || it.completed -> false
+                    entry.sourceSite == "video" -> it.positionSec > 0 && (it.durationSec <= 0 || it.positionSec < it.durationSec)
+                    else -> !ProgressLogic.isFinished(it.positionSec, it.durationSec)
+                }
             }
             RecentSearchRow(entry, saved)
         }

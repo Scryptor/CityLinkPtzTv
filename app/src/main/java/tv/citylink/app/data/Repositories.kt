@@ -15,7 +15,14 @@ import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.StreamResponse
 import tv.citylink.app.data.api.dto.WatchProgressDto
 
-data class ProgressEvent(val contentId: Int, val episodeId: Int, val positionSec: Int, val durationSec: Int)
+data class ProgressEvent(
+    val contentId: Int,
+    val episodeId: Int,
+    val positionSec: Int,
+    val durationSec: Int,
+    val filmCompleted: Boolean? = null,
+    val libraryStatus: String? = null,
+)
 
 /** В локальной БД можно выбрать прогресс сразу для нужных тайтлов, вне лимита главной. */
 interface ProgressLookup {
@@ -44,10 +51,16 @@ class WatchRepository(private val api: CityLinkApi) {
     suspend fun dismiss(contentId: Int): Result<Unit> = runCatchingApi { api.dismissContinue(contentId); Unit }
     suspend fun stream(episodeId: Int): Result<StreamResponse> = runCatchingApi { api.stream(episodeId) }
 
-    suspend fun saveProgress(contentId: Int, episodeId: Int, positionSec: Int, durationSec: Int): Result<Unit> {
-        val r = runCatchingApi { api.saveProgress(ProgressRequest(contentId, episodeId, positionSec, durationSec)); Unit }
-        if (r is Result.Ok) _events.tryEmit(ProgressEvent(contentId, episodeId, positionSec, durationSec))
-        return r
+    suspend fun saveProgress(
+        contentId: Int,
+        episodeId: Int,
+        positionSec: Int,
+        durationSec: Int,
+        filmCompleted: Boolean? = null,
+    ): Result<Unit> = runCatchingApi {
+        val saved = api.saveProgress(ProgressRequest(contentId, episodeId, positionSec, durationSec, filmCompleted))
+        _events.tryEmit(ProgressEvent(contentId, episodeId, positionSec, durationSec, filmCompleted, saved.libraryStatus))
+        Unit
     }
 }
 

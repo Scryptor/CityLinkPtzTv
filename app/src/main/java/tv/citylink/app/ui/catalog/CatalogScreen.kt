@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.ContentGrid
 import tv.citylink.app.ui.components.EmptyState
@@ -44,6 +46,9 @@ import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.cardKey
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.detail.detailViewModel
+import tv.citylink.app.ui.nav.Catalog
+import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.theme.Insets
 
@@ -54,6 +59,11 @@ fun CatalogScreen(nav: NavHostController) {
     val state by vm.state.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     var restoreFocus by remember { mutableStateOf(true) }
+    val entry by nav.currentBackStackEntryAsState()
+    val active = entry?.destination?.hasRoute<Catalog>() != false
+    LaunchedEffect(active) {
+        if (active) restoreFocus = true
+    }
     var lastField by remember { mutableStateOf(Field.TYPE) }
     val emptyFocus = remember { FocusRequester() }
     val holdTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
@@ -93,10 +103,20 @@ fun CatalogScreen(nav: NavHostController) {
                             if (held) openPanel()
                             held || vm.state.value.panelOpen
                         },
-                        onItemClick = { nav.openDetail(it, container) },
+                        onItemClick = { item ->
+                            if (nav.currentBackStackEntry?.destination?.hasRoute<Catalog>() == true) {
+                                nav.openDetail(item, container)
+                                // Начинаем загрузку по OK, пока NavHost готовит первый кадр.
+                                // Экран получает эту же модель из своего NavBackStackEntry.
+                                nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<Detail>() }
+                                    ?.let { detailViewModel(it, container) }
+                            }
+                        },
                         onItemFocus = { vm.lastFocusKey = it.cardKey(); restoreFocus = false },
                         onNearEnd = vm::loadMore,
-                        focusKey = if (restoreFocus && !state.panelOpen) {
+                        // Пока верхний слой забирает фокус, оставляем рамку на исходном постере.
+                        keepHighlightKey = if (!active || restoreFocus) vm.lastFocusKey else null,
+                        focusKey = if (active && restoreFocus && !state.panelOpen) {
                             vm.lastFocusKey ?: state.items.first().cardKey()
                         } else null,
                     )

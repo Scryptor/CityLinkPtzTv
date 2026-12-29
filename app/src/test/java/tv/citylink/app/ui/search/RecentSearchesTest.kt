@@ -51,6 +51,20 @@ class RecentSearchesTest {
         assertNull(resumeFor(episode.copy(positionSec = 990, durationSec = 1000)))
     }
 
+    @Test fun movieFromUnfilteredSearchResumesInLastMinutesUntilMarkedComplete() = runTest(main.dispatcher) {
+        val history = SearchHistory(PreferenceDataStoreFactory.create(scope = backgroundScope) { tmp.root.resolve("test.preferences_pb") })
+        val movie = item.copy(sourceSite = "video", contentType = "film")
+        history.record(movie, "мар", "")
+        val vm = RecentSearchesViewModel(history, WatchRepository(api))
+        val saved = WatchProgressDto(episodeId = 10, positionSec = 7150, durationSec = 7200)
+        api.onContinue = { ItemsResponse(items = listOf(movie.copy(watchProgress = saved))) }
+        assertEquals(saved, vm.rows.first().single().resume)
+        api.onContinue = { ItemsResponse(items = listOf(movie.copy(watchProgress = saved.copy(completed = true)))) }
+        assertNull(vm.rows.first().single().resume)
+        api.onContinue = { ItemsResponse(items = listOf(movie.copy(watchProgress = saved.copy(positionSec = 7200)))) }
+        assertNull(vm.rows.first().single().resume)
+    }
+
     @Test fun directResumeMovesTheEntryUpAndDeletionDoesNotResurrectIt() = runTest(main.dispatcher) {
         val history = SearchHistory(PreferenceDataStoreFactory.create(scope = backgroundScope) { tmp.root.resolve("test.preferences_pb") })
         history.record(item, "мар", "series")

@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tv.citylink.app.data.AppSettings
 import tv.citylink.app.data.SkipMode
 import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
@@ -40,6 +41,26 @@ class SeekAccelTest {
 }
 
 class ProgressLogicTest {
+    @Test fun filmMinutesUseStrictBoundariesBeforeRounding() {
+        val dur = 7_200_321L
+        fun remaining(ms: Long, settings: AppSettings = AppSettings()) =
+            ProgressLogic.filmProgress(dur - ms, dur, settings)
+        assertEquals(FilmProgress.IN_PROGRESS, remaining(840_000))
+        assertEquals(FilmProgress.ASK_ON_EXIT, remaining(839_999))
+        assertEquals(FilmProgress.ASK_ON_EXIT, remaining(300_000))
+        assertEquals(FilmProgress.FINISHED, remaining(299_999))
+        val custom = AppSettings(filmAutoMinutes = 1, filmPromptMinutes = 10)
+        assertEquals(FilmProgress.IN_PROGRESS, remaining(600_000, custom))
+        assertEquals(FilmProgress.ASK_ON_EXIT, remaining(60_000, custom))
+        assertEquals(FilmProgress.FINISHED, remaining(59_999, custom))
+        val disabled = AppSettings(filmAutoMinutes = 0, filmPromptMinutes = 0)
+        assertEquals(FilmProgress.IN_PROGRESS, remaining(1, disabled))
+        assertEquals(FilmProgress.FINISHED, remaining(0, disabled))
+        assertEquals(FilmProgress.IN_PROGRESS, ProgressLogic.filmProgress(100, 0, custom))
+        assertEquals(FilmProgress.IN_PROGRESS, ProgressLogic.filmProgress(0, 50_000, custom))
+        assertEquals(FilmProgress.ASK_ON_EXIT, ProgressLogic.filmProgress(1_000, 50_000, custom))
+    }
+
     @Test fun finishedThreshold() {
         assertTrue(ProgressLogic.isFinished(950, 1000))   // порог 100
         assertFalse(ProgressLogic.isFinished(800, 1000))

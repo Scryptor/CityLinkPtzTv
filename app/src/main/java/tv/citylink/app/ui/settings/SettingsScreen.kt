@@ -133,6 +133,27 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     listOf(1000 to "1 с", 3000 to "3 с", 5000 to "5 с", 10000 to "10 с", 15000 to "15 с"), s.saveIntervalMs,
                 ) { v -> vm.update { it.copy(saveIntervalMs = v) } }
             }
+            if (BuildConfig.FLAVOR == "standalone") {
+                item {
+                    val maxAuto = if (s.filmPromptMinutes == 0) AppSettings.FILM_MINUTES_MAX else s.filmPromptMinutes - 1
+                    FilmMinutesSetting(
+                        "Считать фильм просмотренным",
+                        if (s.filmAutoMinutes == maxAuto && s.filmPromptMinutes > 0)
+                            "Чтобы увеличить время, сначала увеличьте время вопроса ниже или отключите его."
+                        else "Если до конца меньше указанного времени.\n0 — только по окончании фильма.",
+                        s.filmAutoMinutes, (0..maxAuto).toList(),
+                    ) { v -> vm.update { it.copy(filmAutoMinutes = v) } }
+                }
+                item {
+                    FilmMinutesSetting(
+                        "Спрашивать при выходе из фильма",
+                        if (s.filmAutoMinutes == AppSettings.FILM_MINUTES_MAX)
+                            "Вопрос отключён. Чтобы включить его, уменьшите время автоматической отметки."
+                        else "Пока фильм ещё не отмечен и до конца меньше указанного времени. 0 — не спрашивать.",
+                        s.filmPromptMinutes, listOf(0) + (s.filmAutoMinutes + 1..AppSettings.FILM_MINUTES_MAX),
+                    ) { v -> vm.update { it.copy(filmPromptMinutes = v) } }
+                }
+            }
             item {
                 SettingRow("Масштаб интерфейса", if (tablet) "Кнопки − и + меняют масштаб" else "Enter — изменить стрелками ←/→") {
                     Stepper(
@@ -205,6 +226,21 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun FilmMinutesSetting(
+    label: String, desc: String, minutes: Int, choices: List<Int>, onChange: (Int) -> Unit,
+) {
+    var editing by remember { mutableStateOf(false) }
+    SettingRow(label, desc, responsive = true) {
+        // Ноль доступен сразу перед минимальным допустимым временем вопроса.
+        Stepper(
+            value = choices.indexOf(minutes), max = choices.lastIndex,
+            onChange = { onChange(choices[it]) }, format = { "${choices[it]} мин" },
+            editing = editing, onEditingChange = { editing = it },
+        )
     }
 }
 

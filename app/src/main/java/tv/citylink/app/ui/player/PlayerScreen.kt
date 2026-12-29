@@ -38,6 +38,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import tv.citylink.app.BuildConfig
+import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.continuation
 import tv.citylink.app.player.ExoEngine
 import tv.citylink.app.ui.films.NextFilmDialog
@@ -81,6 +83,9 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             flushScope = container.appScope,
             listEntryId = route.listEntryId, lists = container.backend.watchLists,
             nextFilm = { film -> container.backend.filmOrders?.find(film)?.continuation(film) },
+            localFilms = BuildConfig.FLAVOR == "standalone",
+            resolveFilm = { part -> container.backend.filmOrders?.resolve(part) },
+            poster = { film -> container.imageUrl(film.sourceSite, film.imageHash) },
         )
     }
     val engine = vm.engine as ExoEngine
@@ -131,25 +136,46 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
         PlayerOverlay(state, vm, touchLayout)
     }
 
+    fun openListItem(nextId: Int, play: Boolean) {
+        if (nav.currentBackStackEntry != entry) return
+        // При запуске серии прямо из списка под плеером нет карточки.
+        val fromDetail = nav.previousBackStackEntry?.destination?.hasRoute<Detail>() == true
+        nav.navigate(Detail(listEntryId = nextId, playListItem = play)) {
+            if (fromDetail) popUpTo<Detail> { inclusive = true }
+            else popUpTo<Player> { inclusive = true }
+        }
+    }
+
+    fun openFilm(card: ContentDto, kp: Int) {
+        if (nav.currentBackStackEntry == entry && nav.popBackStack()) {
+            nav.openDetail(card, container, playFilmKp = kp)
+        }
+    }
+
+    state.filmExit?.let { prompt ->
+        FilmExitDialog(
+            prompt,
+            onMark = { vm.confirmFilmExit(markWatched = true) },
+            onPlayNext = { vm.confirmFilmExit(markWatched = true, playNext = true) },
+            onLater = { vm.confirmFilmExit(markWatched = false) },
+            onBack = vm::cancelFilmExit,
+        )
+    }
+    LaunchedEffect(state.playNext) {
+        when (val next = state.playNext) {
+            is NextPlayback.ListItem -> openListItem(next.id, true)
+            is NextPlayback.Film -> openFilm(next.card, next.kp)
+            null -> Unit
+        }
+    }
     val step = state.listOffer
     if (step != null && !state.exit) {
-        NextListDialog(step, vm::requestExit) { nextId, play ->
-            if (nav.currentBackStackEntry == entry) {
-                // При запуске серии прямо из списка под плеером нет карточки.
-                val fromDetail = nav.previousBackStackEntry?.destination?.hasRoute<Detail>() == true
-                nav.navigate(Detail(listEntryId = nextId, playListItem = play)) {
-                    if (fromDetail) popUpTo<Detail> { inclusive = true }
-                    else popUpTo<Player> { inclusive = true }
-                }
-            }
-        }
+        NextListDialog(step, vm::requestExit, ::openListItem)
     }
     val offer = state.continuation
     if (offer != null && !state.exit) {
         NextFilmDialog(offer, onDismiss = vm::requestExit) { card, play ->
-            if (nav.currentBackStackEntry == entry && nav.popBackStack()) {
-                nav.openDetail(card, container, playFilmKp = if (play) offer.next.kp else 0)
-            }
+            openFilm(card, if (play) offer.next.kp else 0)
         }
     }
 }

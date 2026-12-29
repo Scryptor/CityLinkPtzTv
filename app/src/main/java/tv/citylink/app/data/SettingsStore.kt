@@ -30,10 +30,13 @@ data class AppSettings(
     val autoDownloadUpdates: Boolean = true,
     val showAiReviews: Boolean = true,
     val aiModel: AiModel = AiModel.ULTRA,
+    val filmAutoMinutes: Int = 5,
+    val filmPromptMinutes: Int = 14,
 ) {
     companion object {
         const val UI_SCALE_MIN = 50
         const val UI_SCALE_MAX = 120
+        const val FILM_MINUTES_MAX = 30
     }
 }
 
@@ -48,6 +51,8 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
         val seekStep = intPreferencesKey("seekStepSec")
         val skipMode = stringPreferencesKey("skipMode")
         val saveInterval = intPreferencesKey("saveIntervalMs")
+        val filmAuto = intPreferencesKey("filmAutoMinutes")
+        val filmPrompt = intPreferencesKey("filmPromptMinutes")
         val uiScale = intPreferencesKey("uiScale")
         val detailScale = intPreferencesKey("detailScale")
         val lastUpdateCheck = longPreferencesKey("lastUpdateCheck")
@@ -60,6 +65,14 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
         fun mono(contentId: Int) = booleanPreferencesKey("mono_$contentId")
     }
 
+    private fun AppSettings.validFilmMinutes(): AppSettings {
+        val auto = filmAutoMinutes.coerceIn(0, AppSettings.FILM_MINUTES_MAX)
+        // Если весь интервал вопроса уже покрыт автоматической отметкой, вопрос выключен.
+        val prompt = filmPromptMinutes.coerceAtMost(AppSettings.FILM_MINUTES_MAX).takeIf { it > auto } ?: 0
+        return if (auto == filmAutoMinutes && prompt == filmPromptMinutes) this
+        else copy(filmAutoMinutes = auto, filmPromptMinutes = prompt)
+    }
+
     private fun Preferences.toSettings(): AppSettings {
         val d = AppSettings()
         return AppSettings(
@@ -68,6 +81,8 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             seekStepSec = this[K.seekStep] ?: d.seekStepSec,
             skipMode = this[K.skipMode]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: d.skipMode,
             saveIntervalMs = this[K.saveInterval] ?: d.saveIntervalMs,
+            filmAutoMinutes = this[K.filmAuto] ?: d.filmAutoMinutes,
+            filmPromptMinutes = this[K.filmPrompt] ?: d.filmPromptMinutes,
             uiScale = (this[K.uiScale] ?: d.uiScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
             detailScale = (this[K.detailScale] ?: d.detailScale).coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX),
             lastUpdateCheck = this[K.lastUpdateCheck] ?: d.lastUpdateCheck,
@@ -75,7 +90,7 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
             autoDownloadUpdates = this[K.autoDownloadUpdates] ?: d.autoDownloadUpdates,
             aiModel = AiModel.saved(this[K.aiModel]),
             showAiReviews = this[K.showAiReviews] ?: d.showAiReviews,
-        )
+        ).validFilmMinutes()
     }
 
     val settings: StateFlow<AppSettings> =
@@ -86,12 +101,14 @@ class SettingsStore(private val store: DataStore<Preferences>, scope: CoroutineS
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         store.edit { p ->
-            val s = transform(p.toSettings())
+            val s = transform(p.toSettings()).validFilmMinutes()
             p[K.autoplay] = s.autoplay
             p[K.controlsTimeout] = s.controlsTimeoutMs
             p[K.seekStep] = s.seekStepSec
             p[K.skipMode] = s.skipMode.name
             p[K.saveInterval] = s.saveIntervalMs
+            p[K.filmAuto] = s.filmAutoMinutes
+            p[K.filmPrompt] = s.filmPromptMinutes
             p[K.uiScale] = s.uiScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
             p[K.detailScale] = s.detailScale.coerceIn(AppSettings.UI_SCALE_MIN, AppSettings.UI_SCALE_MAX)
             p[K.lastUpdateCheck] = s.lastUpdateCheck

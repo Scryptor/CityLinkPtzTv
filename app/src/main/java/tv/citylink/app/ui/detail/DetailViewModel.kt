@@ -141,7 +141,7 @@ class DetailViewModel(
 
     private fun playLabel(c: ContentDto, target: EpisodeDto?): String {
         if (target == null) return "Нет видео"
-        val start = (ProgressLogic.startPosition(target, c.watchProgress) / 1000).toInt()
+        val start = (ProgressLogic.startPosition(target, c.watchProgress, c.isFilm) / 1000).toInt()
         return when {
             c.isFilm || !EpisodeLogic.isSeries(c) -> if (start > 0) "Продолжить (${formatTime(start)})" else "Смотреть"
             start > 0 -> "Продолжить ${target.code()} (${formatTime(start)})"
@@ -152,15 +152,19 @@ class DetailViewModel(
     /** Плеер сохранил прогресс — обновить локально без перезапроса (аналог onPlayerClosed веба). */
     private fun applyProgress(ev: ProgressEvent) {
         val c = _state.value.content ?: return
-        val finished = ProgressLogic.isFinished(ev.positionSec, ev.durationSec)
+        val finished = ev.filmCompleted ?: ProgressLogic.isFinished(ev.positionSec, ev.durationSec)
+        val filmFinished = c.isFilm && finished
         val seasons = c.seasons.map { s ->
-            s.copy(episodes = s.episodes.map { e ->
-                when {
-                    e.id != ev.episodeId -> e
-                    finished -> e.copy(watched = true, positionSec = 0, durationSec = 0)
-                    else -> e.copy(positionSec = ev.positionSec, durationSec = ev.durationSec)
-                }
-            })
+            s.copy(
+                latestProgress = if (filmFinished) null else s.latestProgress,
+                episodes = s.episodes.map { e ->
+                    when {
+                        e.id != ev.episodeId && !filmFinished -> e
+                        finished -> e.copy(watched = e.watched || e.id == ev.episodeId, positionSec = 0, durationSec = 0)
+                        else -> e.copy(positionSec = ev.positionSec, durationSec = ev.durationSec)
+                    }
+                },
+            )
         }
         var updated = c.copy(seasons = seasons)
         val ep = EpisodeLogic.ordered(updated).firstOrNull { it.id == ev.episodeId }
@@ -174,7 +178,8 @@ class DetailViewModel(
         }
         updated = updated.copy(
             watchProgress = wp,
-            libraryStatus = if (updated.libraryStatus.isEmpty() && ev.positionSec > 0) "watching" else updated.libraryStatus,
+            libraryStatus = ev.libraryStatus
+                ?: if (updated.libraryStatus.isEmpty() && ev.positionSec > 0) "watching" else updated.libraryStatus,
         )
         setContent(updated, resetSeason = true)
     }

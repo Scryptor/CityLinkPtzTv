@@ -143,6 +143,7 @@ fun ContentGrid(
     onItemFocus: (ContentDto) -> Unit = {},
     onNearEnd: () -> Unit = {},
     focusKey: String? = null,
+    keepHighlightKey: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = Insets.Horizontal, vertical = 16.dp),
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -174,6 +175,7 @@ fun ContentGrid(
                         if (i >= unique.size - columns * 2) onNearEnd()
                     },
                     requestFocus = focusKey != null && focusKey == item.cardKey(),
+                    keepHighlight = keepHighlightKey != null && keepHighlightKey == item.cardKey(),
                     width = null,
                     onLongClick = onLongClick,
                 )

@@ -1,5 +1,6 @@
 package tv.citylink.app.domain
 
+import tv.citylink.app.data.AppSettings
 import tv.citylink.app.data.SkipMode
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
@@ -113,7 +114,23 @@ object SkipLogic {
     }
 }
 
+enum class FilmProgress { IN_PROGRESS, ASK_ON_EXIT, FINISHED }
+
 object ProgressLogic {
+    /** Оба порога проверяем до округления позиции для SQLite. */
+    fun filmProgress(posMs: Long, durMs: Long, settings: AppSettings): FilmProgress {
+        if (durMs <= 0 || posMs <= 0) return FilmProgress.IN_PROGRESS
+        val left = durMs - posMs
+        val auto = settings.filmAutoMinutes * 60_000L
+        return when {
+            left <= 0 -> FilmProgress.FINISHED
+            // Короткометражку, которая целиком помещается в порог, не списываем при запуске.
+            left < (if (auto >= durMs) durMs / 10 else auto) -> FilmProgress.FINISHED
+            left < settings.filmPromptMinutes * 60_000L -> FilmProgress.ASK_ON_EXIT
+            else -> FilmProgress.IN_PROGRESS
+        }
+    }
+
     /** Порог «досмотрено»: последние 10% серии, но не более 300 с (зеркало сервера). */
     fun isFinished(posSec: Int, durSec: Int): Boolean {
         if (durSec <= 0 || posSec <= 0) return false
@@ -121,14 +138,15 @@ object ProgressLogic {
     }
 
     /** Позиция старта, мс. Досмотренная серия начинается сначала. */
-    fun startPosition(ep: EpisodeDto, wp: WatchProgressDto?): Long {
+    fun startPosition(ep: EpisodeDto, wp: WatchProgressDto?, isFilm: Boolean = false): Long {
         var pos = ep.positionSec
         var dur = ep.durationSec
         if (pos <= 0 && wp != null && wp.episodeId == ep.id) {
             pos = wp.positionSec
             dur = wp.durationSec
         }
-        if (pos <= 0 || isFinished(pos, dur)) return 0L
+        // У фильма база возвращает только незавершённый прогресс, включая «Досмотрю позже».
+        if (pos <= 0 || (dur > 0 && pos >= dur) || (!isFilm && isFinished(pos, dur))) return 0L
         return pos * 1000L
     }
 }

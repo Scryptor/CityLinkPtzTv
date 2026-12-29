@@ -1,8 +1,10 @@
 package tv.citylink.app.ui.detail
 
-import tv.citylink.app.ui.components.requestFocusWhenReady
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -39,21 +44,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.withResumed
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import androidx.tv.material3.Border
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
@@ -63,6 +77,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.citylink.app.AppContainer
 import tv.citylink.app.data.AiModel
 import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.data.api.dto.ContentDto
@@ -79,8 +94,11 @@ import tv.citylink.app.ui.components.SkeletonBox
 import tv.citylink.app.ui.components.Stepper
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.films.FilmDetailActions
 import tv.citylink.app.ui.lists.AddToListButton
+import tv.citylink.app.ui.nav.CardFadeMillis
+import tv.citylink.app.ui.nav.Catalog
 import tv.citylink.app.ui.nav.openDetail
 import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.Player
@@ -94,13 +112,21 @@ val STATUS_LABELS = linkedMapOf(
     "dropped" to "✕ Брошено",
 )
 
+internal fun detailViewModel(entry: NavBackStackEntry, container: AppContainer): DetailViewModel =
+    ViewModelProvider.create(entry, viewModelFactory {
+        initializer {
+            DetailViewModel(
+                entry.toRoute<Detail>(), container.content, container.library, container.watch,
+                container.skip, container.settings, container.pendingResolve, container.backend.watchLists,
+            )
+        }
+    })[DetailViewModel::class]
+
 @Composable
 fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
     val container = LocalAppContainer.current
-    val route = entry.toRoute<Detail>()
-    val vm = viewModel {
-        DetailViewModel(route, container.content, container.library, container.watch, container.skip, container.settings, container.pendingResolve, container.backend.watchLists)
-    }
+    val route = remember(entry) { entry.toRoute<Detail>() }
+    val vm = remember(entry, container) { detailViewModel(entry, container) }
     val state by vm.state.collectAsStateWithLifecycle()
 
     // Открываем плеер только по явному «Смотреть». При возврате с него остаёмся на карточке.
@@ -117,11 +143,27 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
-        val c = state.content
+    val tv = isTelevision()
+    var visible by rememberSaveable {
+        mutableStateOf(!tv || nav.previousBackStackEntry?.destination?.hasRoute<Catalog>() != true)
+    }
+    val ready = state.content != null || state.error != null
+    if (!visible) LaunchedEffect(ready) {
+        // Не прерываем переход тяжёлой первой компоновкой. На медленной сети
+        // показываем обычный индикатор, не оставляя сетку надолго без ответа.
+        if (!ready) delay(220)
+        visible = true
+    }
+    val opacity = animateFloatAsState(if (visible) 1f else 0f, tween(CardFadeMillis), label = "detail")
+    val c = state.content
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = opacity.value }
+            .then(if (c == null) Modifier.background(Palette.Bg) else Modifier),
+    ) {
         when {
             state.error != null && c == null -> ErrorState(state.error!!, onRetry = vm::retry)
-            c == null -> DetailSkeleton()
+            c == null -> if (visible) DetailSkeleton()
             else -> DetailContent(
                 state, c, vm,
                 onPlay = { ep -> nav.navigate(Player(c.id, ep.id, route.listEntryId)) },
@@ -151,6 +193,29 @@ private fun DetailSkeleton() {
             SkeletonBox(Modifier.width(700.dp).height(90.dp))
             SkeletonBox(Modifier.width(260.dp).height(48.dp))
         }
+    }
+}
+
+/** Цвет, постер и градиенты кешируются вместе, пока анимируется остальная карточка. */
+@Composable
+private fun DetailBackdrop(poster: String?) {
+    if (poster == null) {
+        Box(Modifier.fillMaxSize().background(Palette.Bg))
+        return
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .background(Palette.Bg),
+    ) {
+        AsyncImage(
+            model = poster, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(), alpha = 0.28f,
+        )
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f),
+        )))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
     }
 }
 
@@ -184,46 +249,40 @@ private fun DetailContent(
     val playFocus = remember { FocusRequester() }
     var initialFocusDone by remember { mutableStateOf(false) }
 
-    // Задник: полный постер, затемнённый
-    container.imageUrl(c.sourceSite, c.imageHash)?.let { url ->
-        AsyncImage(
-            model = url, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(0.28f),
-        )
-    }
-    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f))))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
+    DetailBackdrop(container.imageUrl(c.sourceSite, c.imageHash))
 
     // На «Смотреть» оставляем видимыми название и позицию в списке, включая отдельные сезоны.
     PivotScroll(80.dp, keepVisible = c.isFilm || state.step != null) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp)) {
-            if (tablet) item(key = "back") {
+        // Вертикальных блоков максимум пять. Ленивыми остаются только длинные ряды.
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp),
+        ) {
+            if (tablet) {
                 ActionButton(
                     "‹ Назад", onClick = onBack,
                     modifier = Modifier.padding(start = Insets.Horizontal, bottom = 16.dp),
                 )
             }
-            item(key = "hero") {
-                Hero(
-                    state, c, playFocus,
-                    onPlay = { state.playTarget?.let(onPlay) },
-                    onReviews = if (reviews != null) ({ showReviews = true }) else null,
-                    reviewCount = reviews?.count,
-                    likes = reviews?.likes,
-                    reviewsFocus = reviewsFocus,
-                    onAi = if (ai != null) ({ reviewModel = settings.aiModel }) else null,
-                    chooseAi = { choosingModel = true },
-                    aiFocus = aiFocus,
-                    onFilm = onFilm,
-                    onStatus = { statusMenu = true },
-                    onRating = vm::setRating,
-                    onMono = vm::toggleMono,
-                    onReset = { confirmReset = true },
-                    onRefresh = vm::refresh,
-                )
-            }
+            Hero(
+                state, c, playFocus,
+                onPlay = { state.playTarget?.let(onPlay) },
+                onReviews = if (reviews != null) ({ showReviews = true }) else null,
+                reviewCount = reviews?.count,
+                likes = reviews?.likes,
+                reviewsFocus = reviewsFocus,
+                onAi = if (ai != null) ({ reviewModel = settings.aiModel }) else null,
+                chooseAi = { choosingModel = true },
+                aiFocus = aiFocus,
+                onFilm = onFilm,
+                onStatus = { statusMenu = true },
+                onRating = vm::setRating,
+                onMono = vm::toggleMono,
+                onReset = { confirmReset = true },
+                onRefresh = vm::refresh,
+            )
             if (state.showEpisodes) {
-                if (state.showSeasonTabs) item(key = "tabs") {
+                if (state.showSeasonTabs) {
                     PivotScroll(Insets.Horizontal) {
                         LazyRow(
                             Modifier.focusRestorer().padding(top = 28.dp),
@@ -236,12 +295,9 @@ private fun DetailContent(
                         }
                     }
                 }
-                item(key = "episodes") {
-                    val season = c.seasons.getOrNull(state.seasonIndex)
-                    if (season != null) EpisodesRow(c, season, state.playTarget, onPlay)
-                }
-                if (!c.isFilm) item(key = "skip") {
-                    c.seasons.getOrNull(state.seasonIndex)?.let { s -> SkipInfo(s, onEdit = { skipEditor = s }) }
+                c.seasons.getOrNull(state.seasonIndex)?.let { season ->
+                    EpisodesRow(c, season, state.playTarget, onPlay)
+                    if (!c.isFilm) SkipInfo(season, onEdit = { skipEditor = season })
                 }
             }
         }
@@ -357,7 +413,9 @@ private fun Hero(
                 Spacer(Modifier.height(12.dp))
                 Surface(
                     onClick = { expanded = !expanded },
-                    modifier = Modifier.onTouchClick({ expanded = !expanded }),
+                    modifier = Modifier
+                        .focusProperties { down = if (onReviews != null) reviewsFocus else playFocus }
+                        .onTouchClick({ expanded = !expanded }),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color(0x22FFFFFF)),
                     border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(1.dp, Color(0x55FFFFFF)))),
@@ -388,7 +446,10 @@ private fun Hero(
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ActionButton("▶  ${state.playLabel}", onClick = onPlay, primary = true, modifier = Modifier.focusRequester(playFocus))
+                DetailButton(
+                    label = "▶  ${state.playLabel}", onClick = onPlay, color = Palette.Accent,
+                    modifier = Modifier.focusRequester(playFocus),
+                )
                 if (onReviews != null || onAi != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
@@ -423,27 +484,56 @@ private fun Hero(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Оценка:", style = MaterialTheme.typography.titleMedium, color = Palette.TextDim, modifier = Modifier.padding(end = 6.dp))
+                Text(
+                    "Оценка:", style = MaterialTheme.typography.titleMedium, color = Palette.TextDim,
+                    modifier = Modifier.align(Alignment.CenterVertically).padding(end = 6.dp),
+                )
                 for (i in 1..10) {
-                    val active = (c.libraryRating ?: 0) >= i
-                    Surface(
-                        onClick = { onRating(i) },
-                        modifier = Modifier.size(40.dp).onTouchClick({ onRating(i) }),
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (active) Palette.Purple else Palette.Card,
-                            contentColor = Color.White,
-                            focusedContainerColor = Color.White,
-                            focusedContentColor = Color.Black,
-                        ),
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("$i", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    DetailButton(
+                        label = i.toString(), onClick = { onRating(i) },
+                        color = if ((c.libraryRating ?: 0) >= i) Palette.Purple else Palette.Card,
+                        rating = true,
+                    )
                 }
             }
         }
+    }
+}
+
+/** Кнопки первого кадра: одно изменение масштаба, без отдельных слоёв для цвета и рамки. */
+@Composable
+private fun DetailButton(
+    label: String,
+    onClick: () -> Unit,
+    color: Color,
+    modifier: Modifier = Modifier,
+    rating: Boolean = false,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale = animateFloatAsState(
+        if (!focused) 1f else if (rating) 1.1f else 1.06f,
+        animationSpec = tween(110),
+        label = "detailFocus",
+    )
+    Box(
+        modifier
+            .onFocusChanged { focused = it.isFocused }
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .background(if (focused) Color.White else color, CircleShape)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .then(
+                if (rating) Modifier.size(40.dp)
+                else Modifier.defaultMinSize(minWidth = 58.dp, minHeight = 40.dp).padding(ButtonDefaults.ContentPadding),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, style = if (rating) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+            color = if (focused) Color.Black else Color.White,
+        )
     }
 }
 
@@ -470,6 +560,7 @@ internal fun EpisodesRow(
             itemsIndexed(season.episodes, key = { _, e -> e.id }) { i, e ->
                 EpisodeTile(
                     e,
+                    isFilm = c.isFilm,
                     title = if (c.isFilm) "Версия ${i + 1}" else "Серия ${e.episodeNum}",
                     current = e.id == target?.id,
                     onClick = { onPlay(e) },
@@ -481,7 +572,7 @@ internal fun EpisodesRow(
 }
 
 @Composable
-private fun EpisodeTile(e: EpisodeDto, title: String, current: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun EpisodeTile(e: EpisodeDto, isFilm: Boolean, title: String, current: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         modifier = modifier.width(240.dp).height(118.dp).onTouchClick(onClick),
@@ -510,7 +601,7 @@ private fun EpisodeTile(e: EpisodeDto, title: String, current: Boolean, onClick:
                     modifier = Modifier.alpha(0.75f),
                 )
             }
-            if (e.positionSec > 0 && e.durationSec > 0 && !ProgressLogic.isFinished(e.positionSec, e.durationSec)) {
+            if (e.durationSec > 0 && ProgressLogic.startPosition(e, null, isFilm) > 0L) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(e.positionSec.toFloat() / e.durationSec).background(Palette.Accent))
                 }

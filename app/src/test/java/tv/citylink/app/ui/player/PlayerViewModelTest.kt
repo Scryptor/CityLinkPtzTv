@@ -25,7 +25,9 @@ import tv.citylink.app.data.SkipRepository
 import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.ProgressRequest
 import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.StreamResponse
 import tv.citylink.app.player.EngineError
 import tv.citylink.app.player.EngineListener
@@ -66,6 +68,7 @@ private val FILM = ContentDto(
     seasons = listOf(SeasonDto(id = 200, seasonNum = 0, episodes = listOf(ep(5, 0, 0)))),
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlayerViewModelTest {
     @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
 
@@ -81,11 +84,14 @@ class PlayerViewModelTest {
         contentId: Int = 7,
         episodeId: Int = 1,
         lists: TestListPlayback? = null,
+        localFilms: Boolean = true,
+        resolve: suspend (FilmPart) -> ContentDto? = { null },
         nextFilm: suspend (ContentDto) -> FilmContinuation? = { null },
     ): PlayerViewModel {
         val vm = PlayerViewModel(
             contentId, episodeId, ContentRepository(api), WatchRepository(api), SkipRepository(api), settings,
             absolute = { "http://srv" + it }, engine = engine, voice = voice, nextFilm = nextFilm, listEntryId = if (lists != null) 42 else 0, lists = lists,
+            localFilms = localFilms, resolveFilm = resolve,
         )
         runCurrent()
         return vm
@@ -292,6 +298,199 @@ class PlayerViewModelTest {
     private val continuation = FilmCycle("sample", "Цикл", listOf(
         FilmPart(101, 2001, "Начало", 1), FilmPart(102, 2005, "Продолжение", 2),
     )).ordered(false).let { FilmContinuation(it, it.movies.last()) }
+
+    @Test fun exitDialogPausesAndBackRestoresPreviousPlayback() = runTest(main.dispatcher) {
+        val vm = vm(8, 5)
+        engine.positionMs = engine.durationMs - 522_000
+        vm.onKey(PlayerKey.BACK, false)
+        runCurrent()
+        val prompt = requireNotNull(vm.state.value.filmExit)
+        assertEquals(522_000L, prompt.durationMs - prompt.positionMs)
+        assertNull(prompt.nextTitle)
+        assertFalse(engine.isPlaying)
+        assertFalse(vm.state.value.exit)
+        vm.onKey(PlayerKey.BACK, false)
+        assertTrue(engine.isPlaying)
+        assertNull(vm.state.value.filmExit)
+        engine.pause()
+        vm.onVideoTap()
+        vm.onExitTap()
+        runCurrent()
+        assertTrue(vm.state.value.filmExit != null)
+        vm.cancelFilmExit()
+        assertFalse(engine.isPlaying)
+        assertFalse(vm.state.value.exit)
+    }
+
+    @Test fun laterRestoresSavedFilmWithinTheOldFiveMinutesAndNeverCompletesList() = runTest(main.dispatcher) {
+        settings.value = AppSettings(filmAutoMinutes = 0)
+        val card = FILM.copy(sourceSite = "video", sourceId = 15, seasons = listOf(
+            SeasonDto(episodes = listOf(ep(5, 0, 0, pos = 1490, dur = 1500))),
+        ))
+        api.onContent = { card }
+        val saved = mutableListOf<ProgressRequest>()
+        api.onSaveProgress = { saved += it; StatusResponse("ok") }
+        val list = TestListPlayback(card, null, withNext = false)
+        val vm = vm(8, 5, list) { error("Последний пункт списка") }
+        assertEquals(1_490_000L, engine.positionMs)
+        vm.onStop()
+        runCurrent()
+        assertNull(vm.state.value.filmExit)
+        vm.requestExit()
+        runCurrent()
+        assertNull(requireNotNull(vm.state.value.filmExit).nextTitle)
+        vm.confirmFilmExit(markWatched = false)
+        runCurrent()
+        assertTrue(vm.state.value.exit)
+        assertEquals(ProgressRequest(8, 5, 1490, 1500, false), saved.single())
+        assertNull(list.finished)
+    }
+
+    @Test fun autoThresholdMarksFilmDuringPlaybackWithoutOpeningDialog() = runTest(main.dispatcher) {
+        settings.value = AppSettings(filmAutoMinutes = 9, filmPromptMinutes = 12)
+        var last: ProgressRequest? = null
+        api.onSaveProgress = { last = it; StatusResponse("ok") }
+        val vm = vm(8, 5)
+        engine.positionMs = engine.durationMs - 539_999
+        engine.listener.onPlayingChanged(false)
+        runCurrent()
+        assertEquals(true, last?.filmCompleted)
+        assertNull(vm.state.value.filmExit)
+        vm.requestExit()
+        runCurrent()
+        assertTrue(vm.state.value.exit)
+        assertNull(vm.state.value.filmExit)
+    }
+
+    @Test fun seriesServerAndDisabledPromptExitNormally() = runTest(main.dispatcher) {
+        val saved = mutableListOf<ProgressRequest>()
+        api.onSaveProgress = { saved += it; StatusResponse("ok") }
+        fun close(player: PlayerViewModel) {
+            engine.positionMs = engine.durationMs - 480_000
+            player.requestExit()
+            runCurrent()
+            assertNull(player.state.value.filmExit)
+            assertTrue(player.state.value.exit)
+        }
+        close(vm())
+        close(vm(8, 5, localFilms = false))
+        settings.value = AppSettings(filmPromptMinutes = 0)
+        close(vm(8, 5))
+        assertEquals(listOf(null, null, false), saved.map { it.filmCompleted })
+    }
+
+    @Test fun markAndPlayWaitsForWriteAndUsesListAheadOfFilmCycle() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite = "video", sourceId = 55)
+        api.onContent = { c }
+        val list = TestListPlayback(c, null)
+        var queriedCycle = false
+        val vm = vm(8, 5, list) { queriedCycle = true; continuation }
+        val done = CompletableDeferred<Unit>()
+        api.onSaveProgress = { if (it.filmCompleted == true) done.await(); StatusResponse("ok") }
+        engine.positionMs = engine.durationMs - 300_000
+        vm.requestExit()
+        runCurrent()
+        val prompt = requireNotNull(vm.state.value.filmExit)
+        assertEquals("Ванда/Вижн", prompt.nextTitle)
+        assertEquals("Далее в списке «Marvel»  ·  16 из 26", prompt.nextLabel)
+        assertFalse(queriedCycle)
+        vm.confirmFilmExit(markWatched = true, playNext = true)
+        vm.confirmFilmExit(markWatched = false)
+        runCurrent()
+        assertTrue(vm.state.value.filmExit!!.busy)
+        assertNull(vm.state.value.playNext)
+        assertNull(list.finished)
+        done.complete(Unit)
+        runCurrent()
+        assertEquals(42, list.finished)
+        assertEquals(NextPlayback.ListItem(87), vm.state.value.playNext)
+        assertFalse(vm.state.value.exit)
+        vm.tick()
+        vm.onStop()
+        runCurrent()
+        assertEquals("progress:5:1500", api.calls.last())
+    }
+
+    @Test fun nextFilmIsResolvedOnlyOnExplicitPlayAndFailureAllowsRetry() = runTest(main.dispatcher) {
+        val card = FILM.copy(sourceId = 2, title = "Продолжение", ratingKpId = "102")
+        var attempts = 0
+        val vm = vm(8, 5, resolve = { if (++attempts == 1) null else card }) { continuation }
+        engine.positionMs = engine.durationMs - 839_999
+        vm.requestExit()
+        runCurrent()
+        assertEquals("Продолжение", vm.state.value.filmExit?.nextTitle)
+        assertEquals(0, attempts)
+        vm.confirmFilmExit(true, true)
+        runCurrent()
+        assertTrue(vm.state.value.filmExit?.error != null)
+        assertNull(vm.state.value.playNext)
+        assertFalse("progress:5:1500" in api.calls)
+        vm.confirmFilmExit(true, true)
+        runCurrent()
+        assertEquals(NextPlayback.Film(card, 102), vm.state.value.playNext)
+        assertEquals(2, attempts)
+        assertEquals("progress:5:1500", api.calls.last())
+    }
+
+    @Test fun listEditedDuringDialogRequiresConfirmationForNewTarget() = runTest(main.dispatcher) {
+        val c = FILM.copy(sourceSite = "video", sourceId = 34)
+        api.onContent = { c }
+        val list = TestListPlayback(c, null)
+        val vm = vm(8, 5, list)
+        engine.positionMs = 900_000
+        vm.requestExit()
+        runCurrent()
+        list.next = list.current.copy(id = 99, item = list.current.item.copy(title = "Маяк за Нептуном"))
+        vm.confirmFilmExit(true, true)
+        runCurrent()
+        assertNull(vm.state.value.playNext)
+        assertEquals("Маяк за Нептуном", vm.state.value.filmExit?.nextTitle)
+        assertNull(list.finished)
+        vm.confirmFilmExit(true, true)
+        runCurrent()
+        assertEquals(NextPlayback.ListItem(99), vm.state.value.playNext)
+    }
+
+    @Test fun stopDuringNaturalEndCannotUndoCompletionWithAutomaticThresholdOff() = runTest(main.dispatcher) {
+        settings.value = AppSettings(filmAutoMinutes = 0)
+        val saved = mutableListOf<ProgressRequest>()
+        val unblock = CompletableDeferred<Unit>()
+        api.onSaveProgress = { unblock.await(); saved += it; StatusResponse("ok") }
+        val vm = vm(8, 5)
+        engine.positionMs = engine.durationMs - 100
+        engine.listener.onEnded()
+        runCurrent()
+        engine.listener.onPlayingChanged(false)
+        vm.onStop()
+        vm.tick()
+        runCurrent()
+        unblock.complete(Unit)
+        runCurrent()
+        assertEquals(ProgressRequest(8, 5, 1500, 1500, true), saved.single())
+        assertTrue(vm.state.value.exit)
+        assertNull(vm.state.value.filmExit)
+    }
+
+    @Test fun failedMarkCanBeRetriedAndStopCannotOverwriteConfirmedPosition() = runTest(main.dispatcher) {
+        val vm = vm(8, 5)
+        engine.positionMs = 900_000
+        vm.requestExit()
+        runCurrent()
+        var fails = true
+        api.onSaveProgress = { if (fails) throw java.io.IOException() else StatusResponse("ok") }
+        vm.confirmFilmExit(true)
+        runCurrent()
+        assertTrue(vm.state.value.filmExit?.error != null)
+        assertFalse(vm.state.value.exit)
+        fails = false
+        vm.confirmFilmExit(true)
+        runCurrent()
+        vm.onStop()
+        vm.tick()
+        runCurrent()
+        assertEquals("progress:5:1500", api.calls.last())
+        assertTrue(vm.state.value.exit)
+    }
 
     @Test fun filmOfferRequiresConfirmationEvenWithAutoplayAndMultipleVersions() = runTest(main.dispatcher) {
         settings.value = AppSettings(autoplay = true)
