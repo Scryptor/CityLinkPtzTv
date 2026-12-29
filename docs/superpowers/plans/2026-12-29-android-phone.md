@@ -33,9 +33,9 @@
 
 Интерфейсы — `usePhoneUi(standalone: Boolean, television: Boolean, x4q: Boolean, touch: Boolean, smallestWidthDp: Int): Boolean`, `PhoneApp(container: AppContainer, screens: AppScreens)`, `LocalPhone`. Использовать существующие маршруты и фабрики плеера.
 
-- [ ] Проверить матрицу запуска до реализации. Только `usePhoneUi(true, false, false, true, 393)` из вариантов Pixel, TV, X4Q, server, 600 dp и без тача даёт true.
-- [ ] Добавить выбор в MainActivity. Сохранить стартовый режим при повороте. У телефона портретные разделы и полноэкранное видео. Прежний CityLinkApp не редактировать.
-- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneLayoutTest' :app:assembleStandaloneDebug :app:compileServerDebugKotlin`. Ожидаются успешные задачи, пять пунктов и доступ к двум дополнительным экранам на телефоне, прежнее меню на ТВ. Сохранить этап в git.
+- [x] Проверить матрицу запуска до реализации. Только `usePhoneUi(true, false, false, true, 393)` из вариантов Pixel, TV, X4Q, server, 600 dp и без тача даёт true.
+- [x] Добавить выбор в MainActivity. Сохранить стартовый режим при повороте. У телефона портретные разделы и полноэкранное видео. Прежний CityLinkApp не редактировать.
+- [x] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneLayoutTest' :app:assembleStandaloneDebug :app:compileServerDebugKotlin`. Ожидаются успешные задачи, пять пунктов и доступ к двум дополнительным экранам на телефоне, прежнее меню на ТВ. Сохранить этап в git.
 
 ### Task 2: Главная, каталог, поиск и библиотека
 
