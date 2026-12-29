@@ -1,8 +1,8 @@
 # CityLinkTV Local
 
-Фильмы, сериалы, аниме, мультфильмы, прямой эфир и дворовые камеры Ситилинка на **Android TV**. Приложение работает напрямую с сервисами провайдера. Библиотека, списки просмотра и прогресс хранятся на устройстве.
+Фильмы, сериалы, аниме, мультфильмы, прямой эфир и дворовые камеры Ситилинка на **Android TV и телефонах Android**. Приложение работает напрямую с сервисами провайдера. Библиотека, списки просмотра и прогресс хранятся на устройстве.
 
-**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Руководство со скриншотами](https://github.com/Scryptor/CityLinkPtzTv/wiki) · [Кнопки пульта](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт)
+**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Руководство со скриншотами](https://github.com/Scryptor/CityLinkPtzTv/wiki) · [Кнопки пульта](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт) · [Управление на телефоне](docs/wiki/Телефон.md)
 
 [![Главная CityLinkTV Local с начатыми фильмами и продолжением по спискам](screenshots/home.jpg)](https://github.com/Scryptor/CityLinkPtzTv/wiki/CityLinkTV)
 
@@ -10,9 +10,21 @@
 
 Нужны **Android 8.0 или новее** и доступ к сервисам Ситилинка. Для запуска отдельный сервер не требуется.
 
-1. Скачайте [app-standalone-release.apk](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk) и перенесите файл на телевизор или приставку.
+1. Скачайте [app-standalone-release.apk](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk) на телефон или перенесите файл на телевизор либо приставку.
 2. Откройте APK через файловый менеджер. Если Android запросит разрешение на установку из этого источника, дайте его файловому менеджеру.
 3. Выберите **Установить** или **Обновить**. Для сохранения библиотеки и прогресса устанавливайте новый APK поверх предыдущей официальной версии.
+
+## На телефоне
+
+С версии 0.1.38 один APK подходит для телевизора и телефона. На телевизоре остаются боковое меню и управление пультом. На телефоне внизу экрана находятся **Главная**, **Каталог**, **Поиск**, **ТВ** и **Моё**. Камеры и настройки открываются сверху.
+
+Включите фильм и дважды коснитесь края видео для перемотки на 10 секунд. Для просмотра в маленьком окне нажмите значок рядом с замком. При обычном сворачивании фильм встанет на паузу.
+
+| Каталог | Поиск | Карточка фильма |
+| --- | --- | --- |
+| [![Каталог фильмов и кнопка «Фильтры»](screenshots/phone-catalog.png)](screenshots/phone-catalog.png) | [![Результаты поиска по запросу Matrix](screenshots/phone-search.png)](screenshots/phone-search.png) | [![Карточка «Матрицы» с выбором версии и переходом к следующей части](screenshots/phone-detail.png)](screenshots/phone-detail.png) |
+
+[Все жесты и управление на телефоне](docs/wiki/Телефон.md) · История и списки сохраняются отдельно на каждом устройстве.
 
 ## Обновление из приложения
 
