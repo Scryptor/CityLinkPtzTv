@@ -23,11 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -96,13 +97,13 @@ fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                // Нижняя кромка всегда над подписью. На крупной плитке ограничиваем
-                // рост свободным местом над первым рядом, в том числе в поиске.
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
+                // Увеличиваем постер с рамкой только при отрисовке. Так верхняя
+                // граница фокуса для PivotScroll остаётся на месте при смене карточки.
+                .drawWithContent {
                     val zoom = 1f + minOf(0.04f, 12.dp.toPx() / size.height.coerceAtLeast(1f)) * focusProgress.value
-                    scaleX = zoom
-                    scaleY = zoom
+                    scale(zoom, pivot = Offset(size.width / 2f, size.height)) {
+                        this@drawWithContent.drawContent()
+                    }
                 }
                 .then(if (focused) Modifier.border(3.dp, Color.White, shape) else Modifier)
                 .focusRequester(focusRequester)
