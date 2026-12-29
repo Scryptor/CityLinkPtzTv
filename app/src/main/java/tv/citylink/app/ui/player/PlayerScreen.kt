@@ -51,6 +51,8 @@ import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.nav.Player
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.LocalPhonePip
 
 private fun KeyEvent.toPlayerKey(): PlayerKey? = when (key) {
     Key.DirectionLeft -> PlayerKey.LEFT
@@ -71,10 +73,12 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
     val container = LocalAppContainer.current
     val appContext = LocalContext.current.applicationContext
     val route = entry.toRoute<Player>()
+    val phone = LocalPhone.current
+    val pip = LocalPhonePip.current
     // Движок создаётся в фабрике ViewModel и живёт столько же: пересоздание Activity
     // не плодит второй ExoPlayer/MediaSession (Media3 требует уникальный ID сессии)
     val vm = viewModel {
-        val engine = ExoEngine(appContext, container.okHttp, mono = false)
+        val engine = ExoEngine(appContext, container.okHttp, mono = false, phoneAudioFocus = phone)
         PlayerViewModel(
             route.contentId, route.episodeId, container.content, container.watch, container.skip, container.settings.settings,
             absolute = container::absolute, engine = engine,
@@ -101,8 +105,12 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             vm.tick()
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
-    LaunchedEffect(state.exit) { if (state.exit) nav.popBackStack() }
+    if (phone) LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.phoneVisibility(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (phone) vm.phoneVisibility(false) else vm.onStop()
+    }
+    // Разделы приложения нельзя показывать внутри маленького видеоокна.
+    LaunchedEffect(state.exit, pip) { if (state.exit && !pip) nav.popBackStack() }
     BackHandler { vm.onKey(PlayerKey.BACK, repeat = false) }
 
     Box(
@@ -113,6 +121,8 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             .focusable()
             .onPreviewKeyEvent { e ->
                 val k = e.toPlayerKey() ?: return@onPreviewKeyEvent false
+                // На телефоне и жест, и кнопка «Назад» должны сначала снять блокировку.
+                if (phone && k == PlayerKey.BACK) return@onPreviewKeyEvent false
                 if (e.type == KeyEventType.KeyDown) vm.onKey(k, repeat = e.nativeKeyEvent.repeatCount > 0)
                 true // KeyUp тоже съедаем — иначе Back уйдёт в системный dispatcher
             },
@@ -132,8 +142,13 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             modifier = Modifier.fillMaxSize(),
         )
 
-        Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
-        PlayerOverlay(state, vm, touchLayout)
+        if (!phone) {
+            Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
+            PlayerOverlay(state, vm, touchLayout)
+        } else if (!pip) {
+            PhonePlayer(state, vm, player)
+            if (state.modalVisible) PlayerOverlay(state, vm, touchLayout = true)
+        }
     }
 
     fun openListItem(nextId: Int, play: Boolean) {
@@ -152,6 +167,7 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
         }
     }
 
+    if (pip) return
     state.filmExit?.let { prompt ->
         FilmExitDialog(
             prompt,

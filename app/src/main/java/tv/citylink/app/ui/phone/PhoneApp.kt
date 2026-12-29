@@ -1,6 +1,8 @@
 package tv.citylink.app.ui.phone
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -52,9 +54,18 @@ private val phoneTabs = listOf(
     TopItem(Library, "Моё", Icons.Rounded.Bookmarks),
 )
 
+internal val LocalPhonePip = staticCompositionLocalOf { false }
+
 @Composable
 internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
-    CompositionLocalProvider(LocalAppContainer provides container, LocalPhone provides true) {
+    val activity = LocalContext.current as ComponentActivity
+    var pip by remember(activity) { mutableStateOf(activity.isInPictureInPictureMode) }
+    DisposableEffect(activity) {
+        val listener = Consumer<PictureInPictureModeChangedInfo> { pip = it.isInPictureInPictureMode }
+        activity.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { activity.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+    CompositionLocalProvider(LocalAppContainer provides container, LocalPhone provides true, LocalPhonePip provides pip) {
         CityLinkTheme {
             val nav = rememberNavController()
             val entry by nav.currentBackStackEntryAsState()
@@ -66,9 +77,8 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                 dest?.hasRoute<CameraWatch>() == true
             val keyboard = LocalSoftwareKeyboardController.current
             val detailScale = rememberUpdatedState(100)
-            val activity = LocalContext.current as Activity
-            LaunchedEffect(dest) {
-                if (dest == null || activity.isInPictureInPictureMode) return@LaunchedEffect
+            LaunchedEffect(dest, pip) {
+                if (dest == null || pip) return@LaunchedEffect
                 val orientation = if (video) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 if (activity.requestedOrientation != orientation) activity.requestedOrientation = orientation

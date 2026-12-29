@@ -41,6 +41,7 @@ class ExoEngine(
     private val okHttp: OkHttpClient,
     mono: Boolean,
     private val liveTv: Boolean = false,
+    private val phoneAudioFocus: Boolean = false,
 ) : PlaybackEngine {
     private var listener: EngineListener? = null
     private var monoOn = mono
@@ -157,6 +158,9 @@ class ExoEngine(
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setLoadControl(loadControl)
             .setHandleAudioBecomingNoisy(true)
+            .apply {
+                if (phoneAudioFocus) setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            }
             .build()
             .also { it.addListener(exoListener) }
     }

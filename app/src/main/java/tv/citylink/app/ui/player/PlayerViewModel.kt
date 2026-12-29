@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -121,6 +122,8 @@ class PlayerViewModel(
     private var decoderRetries = 0
     private var seekRepeat = 0
     private var touchSeeking = false
+    // Только телефон приостанавливает незавершённую загрузку и автопереход в фоне.
+    private val phoneVisible = MutableStateFlow(true)
     private var markRepeat = 0
     private var outroDone = false
     private var markWasPlaying = false
@@ -165,7 +168,7 @@ class PlayerViewModel(
             }
             override fun onPlayingChanged(playing: Boolean) {
                 if (!isCurrentEpisodeLoaded) return
-                if (playing && _state.value.filmExit != null) {
+                if (playing && (!phoneVisible.value || _state.value.filmExit != null)) {
                     engine.pause()
                     return
                 }
@@ -224,7 +227,7 @@ class PlayerViewModel(
 
     /** Раз в ~секунду, пока экран виден (цикл живёт в PlayerScreen, а не здесь). */
     fun tick() {
-        if (!isCurrentEpisodeLoaded || _state.value.filmExit != null) return
+        if (!phoneVisible.value || !isCurrentEpisodeLoaded || _state.value.filmExit != null) return
         _state.update { it.copy(positionMs = engine.positionMs, durationMs = engine.durationMs) }
         snapshot(engine.isPlaying)
         checkSkip()
@@ -343,6 +346,7 @@ class PlayerViewModel(
                         return@launch fail("Нет ссылки на видео")
                     }
                     usingFallback = primary == proxyUrl
+                    if (!phoneVisible.value) phoneVisible.first { it }
                     engineEpisodeId = ep.id
                     loading = false
                     engine.load(primary, startOverride ?: startFor(ep, resume, c))
@@ -387,6 +391,10 @@ class PlayerViewModel(
     }
 
     private fun handleError(error: EngineError) {
+        if (!phoneVisible.value) {
+            fail("Воспроизведение прервано")
+            return
+        }
         when {
             error == EngineError.SOURCE && !usingFallback && proxyUrl != null -> {
                 usingFallback = true
@@ -446,6 +454,7 @@ class PlayerViewModel(
             for (s in 5 downTo 1) {
                 _state.update { it.copy(countdown = s) }
                 delay(1000)
+                if (!phoneVisible.value) phoneVisible.first { it }
             }
             _state.update { it.copy(countdown = null) }
             playEpisode(next, resume = false)
@@ -467,6 +476,15 @@ class PlayerViewModel(
         val step = SeekAccel.step(settings.value.seekStepSec, seekRepeat)
         seek.nudge(dir * step, engine.positionMs, engine.durationMs)
         _state.update { it.copy(seekTarget = seek.target.value) }
+    }
+
+    internal fun phoneSkip(forward: Boolean) {
+        val s = _state.value
+        if (s.exit || s.modalVisible || !isCurrentEpisodeLoaded || engine.durationMs <= 0 || !phoneVisible.value) return
+        val offset = if (forward) 10_000L else -10_000L
+        seek.cancel()
+        commitSeek((engine.positionMs + offset).coerceIn(0L, (engine.durationMs - 1000).coerceAtLeast(0)))
+        scheduleHide()
     }
 
     fun onTouchSeekStart(fraction: Float) {
@@ -894,6 +912,14 @@ class PlayerViewModel(
     }
 
     /** Home/сон приставки: пауза и немедленное сохранение. */
+    internal fun phoneVisibility(visible: Boolean) {
+        phoneVisible.value = visible
+        if (!visible) {
+            onStop()
+            if (!_state.value.modalVisible) showControls()
+        }
+    }
+
     fun onStop() {
         onTouchSeekEnd(commit = false)
         engine.pause()

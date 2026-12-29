@@ -9,7 +9,7 @@
         tools:replace="android:required" />
 
     <application android:networkSecurityConfig="@xml/ai_network_security">
-        <activity android:name=".MainActivity">
+        <activity android:name=".MainActivity" android:supportsPictureInPicture="@bool/phone_pip">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
