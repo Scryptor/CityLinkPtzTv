@@ -84,6 +84,23 @@ class PhoneExtrasUiTest {
         }
     }
 
+    @Test fun failedListsLoadCanBeRetriedByTouch() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
+        val actual = app.container.backend.watchLists ?: return
+        var attempts = 0
+        val lists = object : WatchLists by actual {
+            override suspend fun lists(): List<WatchList> {
+                if (++attempts == 1) throw java.io.IOException()
+                return listOf(WatchList(1, "Доступный список", emptyList()))
+            }
+        }
+        phone { WatchListPane(lists, null, onEpisode = {}, onOpen = {}) }
+        ui.onNodeWithText("Повторить").assertIsDisplayed().assertWidthIsAtLeast(48.dp).performTouchInput { click() }
+        ui.onNodeWithText("Доступный список").assertIsDisplayed()
+        ui.onNodeWithText("Не удалось", substring = true).assertDoesNotExist()
+        ui.runOnIdle { assertEquals(2, attempts) }
+    }
+
     @Test fun listsShowOneLevelAtATimeAndReturnByTouch() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
         val actual = app.container.backend.watchLists ?: return

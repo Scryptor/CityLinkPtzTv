@@ -235,7 +235,7 @@ internal fun PhoneSkipEditor(season: SeasonDto, save: (Int, Int, Int) -> Unit, d
             val o = outro.toIntOrNull() ?: 0
             when {
                 maxOf(a, b, o) > 10800 -> Text("Максимум 10 800 секунд", color = Palette.Danger)
-                a > b -> Text("Конец заставки должен быть позже её начала", color = Palette.Danger)
+                a >= b && a != 0 -> Text("Конец заставки должен быть позже её начала", color = Palette.Danger)
                 else -> PhoneButton("Сохранить", Modifier.fillMaxWidth(), primary = true) { save(a, b, o) }
             }
             PhoneButton("Сбросить", Modifier.fillMaxWidth()) { save(0, 0, 0) }

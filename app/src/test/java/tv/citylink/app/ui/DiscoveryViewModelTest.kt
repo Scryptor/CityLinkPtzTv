@@ -92,6 +92,52 @@ class DiscoveryViewModelTest {
         assertEquals(3, requests.size)
     }
 
+    @Test fun disconnectDuringDebounceRetriesNewQueryOrCategory() = runTest(main.dispatcher) {
+        onPage = { _, pages ->
+            if (pages != null) delay(60_000)
+            SearchPage(listOf(card(1)), mapOf("video" to 2))
+        }
+        val vm = SearchViewModel(SearchRepository(api))
+        vm.setQuery("кино")
+        advanceUntilIdle()
+        for (changeType in listOf(false, true)) {
+            vm.loadMore()
+            runCurrent()
+            assertTrue(state(vm).loadingMore)
+            if (changeType) vm.setType("series") else vm.setQuery("дом")
+            advanceTimeBy(100)
+            vm.onNetworkLost()
+            assertTrue(vm.results.value is SearchUiState.Error)
+            vm.retry()
+            advanceUntilIdle()
+            assertEquals("дом", state(vm).query)
+            assertEquals(if (changeType) "series" else "", state(vm).type)
+            assertEquals(if (changeType) "дом:series:null" else "дом:null:null", requests.last())
+        }
+    }
+
+    @Test fun disconnectAppendingTheSameSearchKeepsItsCardsAndPage() = runTest(main.dispatcher) {
+        onPage = { _, pages ->
+            if (pages != null) delay(60_000)
+            SearchPage(listOf(card(1)), mapOf("video" to 2))
+        }
+        val vm = SearchViewModel(SearchRepository(api))
+        vm.setQuery("кино")
+        advanceUntilIdle()
+        vm.loadMore()
+        runCurrent()
+        vm.onNetworkLost()
+        assertNotNull(state(vm).moreError)
+        assertEquals(listOf(card(1)), state(vm).items)
+        onPage = { _, pages ->
+            assertEquals(mapOf("video" to 2), pages)
+            SearchPage(listOf(card(2)))
+        }
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf(card(1), card(2)), state(vm).items)
+    }
+
     @Test fun failedSecondPageKeepsCardsAndCanRetry() = runTest(main.dispatcher) {
         var fail = true
         onPage = { _, pages ->

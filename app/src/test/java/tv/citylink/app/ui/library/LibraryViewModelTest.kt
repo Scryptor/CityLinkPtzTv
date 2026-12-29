@@ -14,6 +14,7 @@ import tv.citylink.app.data.api.dto.LibraryResponse
 import tv.citylink.app.testutil.FakeApi
 import tv.citylink.app.testutil.MainDispatcherRule
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LibraryViewModelTest {
     @get:Rule val main = MainDispatcherRule(StandardTestDispatcher())
     private val api = FakeApi().apply {
@@ -64,6 +65,44 @@ class LibraryViewModelTest {
         vm.onResume()
         advanceUntilIdle()
         assertEquals(listOf(10, 20), vm.state.value.items.map { it.id })
+        assertTrue(vm.state.value.endReached)
+    }
+
+    @Test fun failedRefreshNeverReplacesTheScrolledGridWithAHalfLoadedPage() = runTest(main.dispatcher) {
+        val vm = LibraryViewModel(LibraryRepository(api))
+        advanceUntilIdle()
+        vm.loadMore()
+        advanceUntilIdle()
+        val original = vm.state.value
+        api.onLibrary = { _, _, page ->
+            if (page == 2) throw java.io.IOException()
+            LibraryResponse(listOf(ContentDto(id = 77)), page, pages = 2)
+        }
+        vm.refreshLoadedPages()
+        advanceUntilIdle()
+        assertEquals(original.items, vm.state.value.items)
+        assertEquals(original.counts, vm.state.value.counts)
+        assertTrue(vm.state.value.error != null)
+        api.onLibrary = { _, _, page -> LibraryResponse(listOf(ContentDto(id = page)), page, pages = 2) }
+        vm.refreshLoadedPages()
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), vm.state.value.items.map { it.id })
+        assertEquals(null, vm.state.value.error)
+    }
+
+    @Test fun removingTheLastItemOnPageTwoShrinksTheLibraryAndUpdatesCounts() = runTest(main.dispatcher) {
+        val vm = LibraryViewModel(LibraryRepository(api))
+        advanceUntilIdle()
+        vm.loadMore()
+        advanceUntilIdle()
+        api.onLibrary = { _, _, page ->
+            assertEquals(1, page)
+            LibraryResponse(listOf(ContentDto(id = 10)), page, pages = 1, counts = mapOf("all" to 1))
+        }
+        vm.refreshLoadedPages()
+        advanceUntilIdle()
+        assertEquals(listOf(10), vm.state.value.items.map { it.id })
+        assertEquals(1, vm.state.value.counts[LibraryTab.ALL])
         assertTrue(vm.state.value.endReached)
     }
 

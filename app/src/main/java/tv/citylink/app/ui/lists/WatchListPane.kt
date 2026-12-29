@@ -42,6 +42,7 @@ import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.phone.PhoneButton
 import tv.citylink.app.ui.phone.PhoneIcon
+import tv.citylink.app.ui.phone.PhoneMessage
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 
@@ -154,7 +155,12 @@ internal fun WatchListPane(
     BackHandler(movingTo != null) { finishMove(false) }
     val loaded = data
     if (loaded == null) {
-        Row(Modifier.padding(if (phone) 16.dp else Insets.Horizontal)) {
+        if (phone) {
+            PhoneMessage(message ?: "Загрузка…", if (message != null) "Повторить" else null) {
+                message = null
+                reload()
+            }
+        } else Row(Modifier.padding(Insets.Horizontal)) {
             Text(message ?: "Загрузка…", color = Palette.TextDim)
             if (message != null) ActionButton("Повторить", ::reload)
         }

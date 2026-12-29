@@ -262,9 +262,8 @@ private fun DetailContent(
             onAi = if (ai != null) ({ reviewModel = settings.aiModel }) else null,
             chooseAi = { choosingModel = true },
         )
-    } else
-    // На «Смотреть» оставляем видимыми название и позицию в списке, включая отдельные сезоны.
-    PivotScroll(80.dp, keepVisible = c.isFilm || state.step != null) {
+    } else PivotScroll(80.dp, keepVisible = c.isFilm || state.step != null) {
+        // На «Смотреть» оставляем видимыми название и позицию в списке, включая отдельные сезоны.
         // Вертикальных блоков максимум пять. Ленивыми остаются только длинные ряды.
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())

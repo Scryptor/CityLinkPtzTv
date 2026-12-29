@@ -112,6 +112,7 @@ internal fun PhoneGrid(
     error: String? = null,
     retry: () -> Unit = {},
     state: LazyGridState = rememberLazyGridState(),
+    showLoadMore: Boolean = false,
 ) {
     val container = LocalAppContainer.current
     val unique = remember(cards) { cards.distinctBy { it.cardKey() } }
@@ -135,6 +136,9 @@ internal fun PhoneGrid(
             }
             if (error != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 PhoneMessage(error, "Повторить", retry)
+            } else if (showLoadMore) item(span = { GridItemSpan(maxLineSpan) }) {
+                // Неполная выдача может помещаться на экране без прокрутки.
+                PhoneButton("Показать ещё", Modifier.fillMaxWidth(), onClick = loadMore)
             }
         }
     }

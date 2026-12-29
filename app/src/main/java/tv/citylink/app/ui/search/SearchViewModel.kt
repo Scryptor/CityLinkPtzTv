@@ -107,7 +107,12 @@ class SearchViewModel(private val repo: SearchRepository) : ViewModel() {
         val message = "Нет подключения к сети"
         val interrupted = when (state) {
             SearchUiState.Loading -> SearchUiState.Error(message)
-            is SearchUiState.Results -> if (state.loadingMore) state.copy(loadingMore = false, moreError = message) else return
+            is SearchUiState.Results -> when {
+                !state.loadingMore -> return
+                // Пока идёт задержка ввода, на экране ещё может быть старая выдача.
+                state.query != _query.value.trim() || state.type != _type.value -> SearchUiState.Error(message)
+                else -> state.copy(loadingMore = false, moreError = message)
+            }
             else -> return
         }
         searchJob?.cancel()

@@ -57,7 +57,8 @@ internal fun PhoneCatalog(nav: NavHostController) {
         CatalogToolbar(summary, state.activeCount, vm::togglePanel)
         when {
             state.items.isNotEmpty() -> key(filter) {
-                PhoneGrid(state.items, vm::loadMore, { nav.openDetail(it, app) }, state.error, vm::retry)
+                PhoneGrid(state.items, vm::loadMore, { nav.openDetail(it, app) }, state.error,
+                    vm::retry, showLoadMore = !state.loading && !state.endReached)
             }
             state.loading -> PhoneLoading()
             state.error != null -> PhoneMessage(state.error.orEmpty(), "Повторить", vm::retry)

@@ -139,7 +139,7 @@ internal fun PhoneSearch(nav: NavHostController) {
                 }
                 FilmSearchAction(result.query, result.items, open, Modifier.padding(horizontal = 16.dp))
                 PhoneGrid(result.items, { if (result.moreError == null) vm.loadMore() }, open, result.moreError,
-                    vm::loadMore, grid)
+                    vm::loadMore, grid, showLoadMore = result.next.isNotEmpty() && !result.loadingMore)
             }
         }
     }

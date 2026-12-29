@@ -26,7 +26,7 @@ internal fun PhoneLibrary(nav: NavHostController) {
     var showLists by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (opened) vm.onResume()
+        if (opened) vm.refreshLoadedPages()
         opened = true
     }
     val options = buildList<Pair<LibraryTab?, String>> {
@@ -45,7 +45,8 @@ internal fun PhoneLibrary(nav: NavHostController) {
             showLists && lists != null -> WatchListPane(lists, app.backend.listDocuments, access = app.backend.listApi,
                 onEpisode = { nav.navigate(it) }) { nav.navigate(Detail(listEntryId = it.id)) }
             state.items.isNotEmpty() -> key(state.tab) {
-                PhoneGrid(state.items, vm::loadMore, { nav.openDetail(it, app) }, state.error, vm::retry)
+                PhoneGrid(state.items, vm::loadMore, { nav.openDetail(it, app) }, state.error,
+                    vm::refreshLoadedPages, showLoadMore = !state.loading && !state.endReached)
             }
             state.error != null -> PhoneMessage(state.error.orEmpty(), "Повторить", vm::retry)
             state.loading -> PhoneLoading()

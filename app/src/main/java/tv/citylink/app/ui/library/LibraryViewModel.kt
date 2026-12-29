@@ -3,6 +3,7 @@ package tv.citylink.app.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,40 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
     fun onResume() {
         if (page > 1 && lastFocusKey != null) return
         reload(keepItems = true)
+    }
+
+    /**
+     * В сетке телефона позицию хранит LazyGridState. При возврате из карточки
+     * обновляем загруженные страницы за один раз, иначе сетка успеет прыгнуть к началу.
+     */
+    internal fun refreshLoadedPages() {
+        if (page <= 1) return reload(keepItems = true)
+        val depth = page
+        val tab = _state.value.tab
+        job?.cancel()
+        _state.update { it.copy(loading = true, error = null) }
+        job = viewModelScope.launch {
+            val rows = mutableListOf<ContentDto>()
+            for (number in 1..depth) {
+                val result = repo.list(tab, number)
+                ensureActive()
+                val data = when (result) {
+                    is Result.Ok -> result.value
+                    is Result.Err -> {
+                        _state.update { it.copy(loading = false, error = result.message) }
+                        return@launch
+                    }
+                }
+                rows += data.items
+                val end = number >= data.pages || data.items.isEmpty()
+                if (end || number == depth) {
+                    page = number
+                    val counts = LibraryTab.entries.associateWith { data.counts[it.countKey] ?: 0 }
+                    _state.update { it.copy(items = rows, counts = counts, loading = false, endReached = end) }
+                    break
+                }
+            }
+        }
     }
 
     fun retry() = reload()

@@ -121,10 +121,10 @@ internal fun AiReviewsDialog(
                 }) {
                 if (phone) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (editing) "GigaChat" else "Обзор ИИ", Modifier.weight(1f),
+                        Text(if (editing) model.provider.title else "Обзор ИИ", Modifier.weight(1f),
                             color = Palette.Text, style = MaterialTheme.typography.titleLarge)
                         if (!editing && !loading) {
-                            HeaderButton(Icons.Default.Key, "Ключ GigaChat") { editing = true }
+                            HeaderButton(Icons.Default.Key, "Ключ ${model.provider.title}") { editing = true }
                             HeaderButton(Icons.Default.Refresh, if (error != null) "Повторить" else "Обновить обзор",
                                 Modifier.focusRequester(retry)) { attempt++ }
                         }
