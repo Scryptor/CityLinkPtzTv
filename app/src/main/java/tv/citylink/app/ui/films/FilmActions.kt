@@ -25,6 +25,7 @@ import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
 
 @Composable
 internal fun FilmDetailActions(film: ContentDto, onOpen: (ContentDto) -> Unit) {
@@ -105,6 +106,7 @@ private fun FilmActions(
             onOpen(found)
         }
     }
+    val phone = LocalPhone.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val selected = order
         if (fromSearch) {
@@ -115,7 +117,7 @@ private fun FilmActions(
         } else {
             FilmButton(
                 if (selected != null && index >= 0) "$button  ·  ${index + 1} из ${selected.movies.size}" else button,
-                null, openPanel, Modifier.focusRequester(opener), list = true,
+                null, openPanel, Modifier.then(if (phone) Modifier.weight(1f) else Modifier).focusRequester(opener), list = true,
             )
             if (selected != null) {
                 val target = next ?: selected.movies.firstOrNull()?.takeIf { index < 0 }
@@ -190,7 +192,7 @@ private fun FilmButton(
         ) {
             if (list) Icon(Icons.AutoMirrored.Filled.List, null, Modifier.size(22.dp))
             Column(Modifier.weight(1f, fill = false)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = if (list && subtitle != null) 2 else 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = if (LocalPhone.current) 3 else if (list && subtitle != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (subtitle != null) Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))

@@ -15,6 +15,8 @@ import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
 
 /** Добавление с карточки или из «Все части». Сезон и весь сериал — разные пункты. */
 @Composable
@@ -29,7 +31,8 @@ internal fun AddToListButton(
     val scope = rememberCoroutineScope()
     var showing by remember { mutableStateOf(false) }
     val label = if (cycle == null) "+ В список" else "+ Весь цикл в список"
-    if (cycle == null) ActionButton(label, { showing = true }, modifier.focusRequester(opener))
+    if (LocalPhone.current) PhoneButton(label, modifier.focusRequester(opener)) { showing = true }
+    else if (cycle == null) ActionButton(label, { showing = true }, modifier.focusRequester(opener))
     else FilterChip(label, false, { showing = true }, modifier.focusRequester(opener))
     if (showing) PickDestination(service, card, cycle) {
         showing = false

@@ -62,6 +62,8 @@ import tv.citylink.app.ui.lists.listOperation
 import tv.citylink.app.data.WatchList
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
 
 @Composable
 fun HomeScreen(nav: NavHostController) {
@@ -236,6 +238,17 @@ private fun HeroArea(item: ContentDto?, modifier: Modifier) {
 
 @Composable
 fun ConfirmDialog(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    if (LocalPhone.current) {
+        Dialog(onDismissRequest = onDismiss) {
+            Column(Modifier.background(Palette.Surface, RoundedCornerShape(18.dp)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Text)
+                PhoneButton(confirm, Modifier.fillMaxWidth(), onClick = onConfirm)
+                PhoneButton("Отмена", Modifier.fillMaxWidth(), primary = true, onClick = onDismiss)
+            }
+        }
+        return
+    }
     val cancel = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {

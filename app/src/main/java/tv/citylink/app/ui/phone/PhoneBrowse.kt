@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +78,16 @@ internal fun <T> PhoneTabs(
     current: T,
     select: (T) -> Unit,
 ) {
+    val activeIndex = options.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    val list = rememberLazyListState()
+    LaunchedEffect(activeIndex) {
+        val layout = list.layoutInfo
+        if (layout.visibleItemsInfo.none { it.index == activeIndex && it.offset + it.size <= layout.viewportEndOffset }) {
+            list.scrollToItem((activeIndex - 1).coerceAtLeast(0))
+        }
+    }
     LazyRow(
+        state = list,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

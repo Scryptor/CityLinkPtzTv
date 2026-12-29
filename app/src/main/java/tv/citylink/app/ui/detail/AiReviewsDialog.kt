@@ -37,6 +37,8 @@ import tv.citylink.app.ui.settings.AiKeySetup
 import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
 
 @Composable
 internal fun AiButton(onClick: () -> Unit, modifier: Modifier = Modifier, onChoose: (() -> Unit)? = null) {
@@ -95,14 +97,16 @@ internal fun AiReviewsDialog(
             securePolicy = if (editing) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
         ),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val phone = LocalPhone.current
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (phone) Modifier.safeDrawingPadding() else Modifier)) {
             val compact = maxHeight < 630.dp || maxWidth < 1000.dp
             val width = if (maxWidth < 820.dp) maxWidth else (maxWidth * .69f).coerceIn(620.dp, 900.dp)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .10f))
                 .pointerInput(editing) { detectTapGestures { exit() } })
             Column(Modifier.align(Alignment.CenterEnd).width(width).fillMaxHeight()
                 .background(Palette.Surface)
-                .padding(horizontal = if (compact) 26.dp else 42.dp, vertical = if (compact) 20.dp else 32.dp)
+                .padding(horizontal = if (phone) 16.dp else if (compact) 26.dp else 42.dp,
+                    vertical = if (compact) 20.dp else 32.dp)
                 .onPreviewKeyEvent { event ->
                     if (editing || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
@@ -115,7 +119,21 @@ internal fun AiReviewsDialog(
                         else -> false
                     }
                 }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                if (phone) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (editing) "GigaChat" else "Обзор ИИ", Modifier.weight(1f),
+                            color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+                        if (!editing && !loading) {
+                            HeaderButton(Icons.Default.Key, "Ключ GigaChat") { editing = true }
+                            HeaderButton(Icons.Default.Refresh, if (error != null) "Повторить" else "Обновить обзор",
+                                Modifier.focusRequester(retry)) { attempt++ }
+                        }
+                        HeaderButton(Icons.Default.Close, "Закрыть AI", Modifier.focusRequester(close), exit)
+                    }
+                    if (!loading && (!editing || error?.needsKey == true)) {
+                        PhoneButton(model.title + " ▾", Modifier.fillMaxWidth()) { choosing = true }
+                    }
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFA0E6B1), modifier = Modifier.size(24.dp))
                     Text(if (editing) "GigaChat" else "Стоит ли смотреть?", Modifier.weight(1f),
@@ -161,7 +179,7 @@ internal fun AiReviewsDialog(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(model.label + (data.tokens?.let { "  ·  $it ток." } ?: "") + "  ·  ${data.opinions} ${opinionLabel(data.opinions)}  ·  ${data.sources.joinToString(", ")}",
                                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
-                                if (scroll.canScrollForward || scroll.canScrollBackward) {
+                                if (!phone && (scroll.canScrollForward || scroll.canScrollBackward)) {
                                     Text(if (scroll.canScrollForward) "↓ Дальше" else "↑ Выше",
                                         Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium,
                                         color = Color(0xFFA0E6B1))

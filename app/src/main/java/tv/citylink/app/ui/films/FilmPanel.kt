@@ -30,6 +30,7 @@ import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
 
 @Composable
 internal fun FilmPanel(
@@ -94,13 +95,14 @@ internal fun FilmPanel(
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (order != null) addToList?.invoke(order)
+                    if (order != null && !LocalPhone.current) addToList?.invoke(order)
                     IconButton(onClick = onDismiss, modifier = Modifier.focusRequester(close).onTouchClick(onDismiss)) {
                         Icon(Icons.Filled.Close, "Закрыть список")
                     }
                 }
                 when {
                     order != null -> {
+                        if (LocalPhone.current) addToList?.invoke(order)
                         if (missing != null || pending != null) {
                             Text(
                                 if (pending != null) "Ищем в каталоге…"

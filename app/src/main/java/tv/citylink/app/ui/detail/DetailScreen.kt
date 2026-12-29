@@ -104,6 +104,7 @@ import tv.citylink.app.ui.nav.Detail
 import tv.citylink.app.ui.nav.Player
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
 
 val STATUS_LABELS = linkedMapOf(
     "watching" to "▶ Смотрю",
@@ -162,6 +163,7 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
             .then(if (c == null) Modifier.background(Palette.Bg) else Modifier),
     ) {
         when {
+            c == null && LocalPhone.current -> PhoneDetailLoading(state.error, { nav.popBackStack() }, vm::retry)
             state.error != null && c == null -> ErrorState(state.error!!, onRetry = vm::retry)
             c == null -> if (visible) DetailSkeleton()
             else -> DetailContent(
@@ -251,6 +253,16 @@ private fun DetailContent(
 
     DetailBackdrop(container.imageUrl(c.sourceSite, c.imageHash))
 
+    val phone = LocalPhone.current
+    if (phone) {
+        PhoneDetail(state, c, vm, onPlay, onBack, onFilm,
+            onStatus = { statusMenu = true }, onReset = { confirmReset = true },
+            onSkip = { skipEditor = it },
+            reviews = reviews, onReviews = { showReviews = true },
+            onAi = if (ai != null) ({ reviewModel = settings.aiModel }) else null,
+            chooseAi = { choosingModel = true },
+        )
+    } else
     // На «Смотреть» оставляем видимыми название и позицию в списке, включая отдельные сезоны.
     PivotScroll(80.dp, keepVisible = c.isFilm || state.step != null) {
         // Вертикальных блоков максимум пять. Ленивыми остаются только длинные ряды.
@@ -303,7 +315,7 @@ private fun DetailContent(
         }
     }
 
-    LaunchedEffect(c.id) {
+    if (!phone) LaunchedEffect(c.id) {
         if (!initialFocusDone) {
             playFocus.requestFocusWhenReady()
             initialFocusDone = true
@@ -313,7 +325,7 @@ private fun DetailContent(
     if (ai != null) {
         if (choosingModel) AiModelPicker(ai, settings.aiModel, "Модель для обзора", onDismiss = {
             choosingModel = false
-            scope.launch { aiFocus.requestFocusWhenReady() }
+            if (!phone) scope.launch { aiFocus.requestFocusWhenReady() }
         }) {
             choosingModel = false
             reviewModel = it
@@ -321,7 +333,7 @@ private fun DetailContent(
         reviewModel?.let { model ->
             AiReviewsDialog(c, ai, model) {
                 reviewModel = null
-                scope.launch { aiFocus.requestFocusWhenReady() }
+                if (!phone) scope.launch { aiFocus.requestFocusWhenReady() }
             }
         }
     }
@@ -331,7 +343,7 @@ private fun DetailContent(
             onMore = { scope.launch { reviewFeed.loadMore() } },
             onDismiss = {
                 showReviews = false
-                scope.launch { reviewsFocus.requestFocusWhenReady() }
+                if (!phone) scope.launch { reviewsFocus.requestFocusWhenReady() }
             },
         )
     }
@@ -663,6 +675,10 @@ private fun StatusMenu(current: String, onPick: (String?) -> Unit, onDismiss: ()
 
 @Composable
 private fun SkipEditorDialog(season: SeasonDto, onSave: (Int, Int, Int) -> Unit, onDismiss: () -> Unit) {
+    if (LocalPhone.current) {
+        PhoneSkipEditor(season, onSave, onDismiss)
+        return
+    }
     val tablet = !isTelevision()
     val seg = season.skipSegment
     var start by remember { mutableStateOf(seg?.introStartSec ?: 0) }

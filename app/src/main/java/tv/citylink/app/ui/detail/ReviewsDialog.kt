@@ -52,6 +52,7 @@ import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.theme.Palette
+import tv.citylink.app.ui.phone.LocalPhone
 import java.util.Locale
 
 @Composable
@@ -108,7 +109,7 @@ internal fun ReviewsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (LocalPhone.current) Modifier.safeDrawingPadding() else Modifier)) {
             val wide = maxWidth >= 820.dp
             val large = wide && full
             val compact = maxHeight < 630.dp || maxWidth < 950.dp
