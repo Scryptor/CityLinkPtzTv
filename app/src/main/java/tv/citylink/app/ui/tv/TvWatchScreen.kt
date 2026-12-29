@@ -56,6 +56,7 @@ import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.nav.Tv
 import tv.citylink.app.ui.nav.TvWatch
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 
 internal class TvWatchViewModel(
@@ -170,7 +171,9 @@ internal fun TvWatchScreen(nav: NavHostController, entry: NavBackStackEntry) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.onStart() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onStop() }
-    TvWatchPlayer(vm)
+    if (LocalPhone.current) PhoneLivePlayer(vm) {
+        if (nav.currentBackStackEntry == entry) nav.popBackStack()
+    } else TvWatchPlayer(vm)
 }
 
 @Composable

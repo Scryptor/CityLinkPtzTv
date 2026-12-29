@@ -43,6 +43,7 @@ import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.cameras.CameraNavigation.Companion.PAGE_SIZE
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -66,7 +67,8 @@ internal fun CameraScreen(vm: CameraGridViewModel, onOpen: (String, Boolean) -> 
     val focused = state.visible.getOrNull(index)
     val ready = state.list is CameraListState.Ready
 
-    LaunchedEffect(Unit) { focus.requestFocusWhenReady() }
+    val phone = LocalPhone.current
+    if (!phone) LaunchedEffect(Unit) { focus.requestFocusWhenReady() }
     LaunchedEffect(state.list) {
         if (state.list == CameraListState.Idle) vm.load()
         if (!ready) tab = null
@@ -91,6 +93,19 @@ internal fun CameraScreen(vm: CameraGridViewModel, onOpen: (String, Boolean) -> 
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Bg)) {
+        @Composable
+        fun CameraMessage() {
+            state.message?.let { message ->
+                LaunchedEffect(message) { delay(2500); vm.dismissMessage() }
+                Text(message, Modifier.align(Alignment.BottomCenter).padding(20.dp)
+                    .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(16.dp), color = Palette.Text)
+            }
+        }
+        if (phone) {
+            PhoneCameraGrid(state, ::selectTab, ::open, vm::toggleFavorite) { vm.load(force = true) }
+            CameraMessage()
+            return@BoxWithConstraints
+        }
         val screenWidth = maxWidth
         val narrow = screenWidth < 680.dp || maxWidth < maxHeight
         val columns = if (narrow) 2 else 3
@@ -199,16 +214,12 @@ internal fun CameraScreen(vm: CameraGridViewModel, onOpen: (String, Boolean) -> 
                 }
             }
         }
-        state.message?.let { message ->
-            LaunchedEffect(message) { delay(2500); vm.dismissMessage() }
-            Text(message, Modifier.align(Alignment.BottomCenter).padding(20.dp)
-                .background(Palette.Surface, RoundedCornerShape(12.dp)).padding(16.dp), color = Palette.Text)
-        }
+        CameraMessage()
     }
 }
 
 @Composable
-private fun CameraEmpty(list: CameraListState, focused: Boolean, onAction: () -> Unit) {
+internal fun CameraEmpty(list: CameraListState, focused: Boolean, onAction: () -> Unit) {
     val (message, action) = when (list) {
         CameraListState.Loading, CameraListState.Idle -> "Загружаем камеры…" to null
         CameraListState.Empty -> "Для этого подключения нет камер" to "Обновить"
@@ -222,7 +233,7 @@ private fun CameraEmpty(list: CameraListState, focused: Boolean, onAction: () ->
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(message, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
-        if (list is CameraListState.Ready) Text("Удерживайте ОК на камере, чтобы добавить её", color = Palette.TextDim)
+        if (list is CameraListState.Ready && !LocalPhone.current) Text("Удерживайте ОК на камере, чтобы добавить её", color = Palette.TextDim)
         if (action != null) CameraPill(action, focused, onAction)
     }
 }

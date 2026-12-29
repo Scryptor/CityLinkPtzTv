@@ -83,6 +83,12 @@ class CatalogViewModel(private val repo: CatalogRepository) : ViewModel() {
         }
     }
 
+    internal fun onNetworkLost() {
+        if (!_state.value.loading) return
+        job?.cancel()
+        _state.update { it.copy(loading = false, error = "Нет подключения к сети") }
+    }
+
     fun retry() {
         _state.update { it.copy(error = null) }
         loadMore()

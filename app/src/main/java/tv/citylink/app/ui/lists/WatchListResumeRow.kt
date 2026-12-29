@@ -15,6 +15,7 @@ import androidx.tv.material3.Text
 import tv.citylink.app.data.WatchList
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 
@@ -22,10 +23,11 @@ import tv.citylink.app.ui.theme.Palette
 internal fun WatchListResumeRow(
     lists: List<WatchList>, focusKey: String?, focus: (ContentDto, String) -> Unit, open: (Int) -> Unit,
 ) {
+    val margin = if (LocalPhone.current) 16.dp else Insets.Horizontal
     Column {
         Text("Продолжить по списку", style = MaterialTheme.typography.headlineSmall, color = Palette.Text,
-            modifier = Modifier.padding(start = Insets.Horizontal))
-        LazyRow(contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 10.dp),
+            modifier = Modifier.padding(start = margin))
+        LazyRow(contentPadding = PaddingValues(horizontal = margin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(lists, key = { it.id }) { list ->
                 val entry = list.resume ?: return@items

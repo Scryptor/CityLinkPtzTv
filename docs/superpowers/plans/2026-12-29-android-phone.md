@@ -73,9 +73,9 @@
 
 Интерфейсы — TvViewModel, cameraGridViewModel и WatchListPane. Оставить прежние фабрики плееров и правила локального API.
 
-- [ ] Проверить доступ к каналам, камерам, спискам и настройкам на узком экране без D-pad.
-- [ ] Заменить три колонки эфира на список с категориями и программой. Не создавать превью на телефоне. Адаптировать экраны камер, управление списком и диалоги, включая импорт, настройки ИИ и обновление.
-- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*CameraGridViewModelTest' --tests '*SettingsViewModelTest' --tests '*TvGuideTest' :app:assembleStandaloneDebugAndroidTest`, PhoneExtrasUiTest, обработку отказа сети. Сохранить этап в git.
+- [x] Проверить доступ к каналам, камерам, спискам и настройкам на узком экране без D-pad.
+- [x] Заменить три колонки эфира на список с категориями и программой. Не создавать превью на телефоне. Адаптировать экраны камер, управление списком и диалоги, включая импорт, настройки ИИ и обновление.
+- [x] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*CameraGridViewModelTest' --tests '*SettingsViewModelTest' --tests '*TvGuideTest' :app:assembleStandaloneDebugAndroidTest`, PhoneExtrasUiTest, обработку отказа сети. Сохранить этап в git.
 
 ### Task 6: Сравнение с исходной версией и проверка на Pixel 5
 

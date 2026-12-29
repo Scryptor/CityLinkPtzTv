@@ -43,6 +43,10 @@ internal fun PhoneCatalog(nav: NavHostController) {
     val app = LocalAppContainer.current
     val vm = viewModel { CatalogViewModel(app.catalog) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val connected by app.networkAvailable.collectAsStateWithLifecycle()
+    LaunchedEffect(connected, state.loading) {
+        if (!connected && state.loading) vm.onNetworkLost()
+    }
     val filter by vm.filter.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         PhoneTabs(CatalogFilters.TYPES, filter.type) { type -> vm.update { it.copy(type = type) } }

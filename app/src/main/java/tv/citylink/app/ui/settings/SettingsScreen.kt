@@ -51,6 +51,7 @@ import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.Stepper
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 import tv.citylink.app.update.ReleaseControls
@@ -77,6 +78,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
     val message by vm.message.collectAsStateWithLifecycle()
     val first = remember { FocusRequester() }
     val tablet = !isTelevision()
+    val phone = LocalPhone.current
     var editingScale by remember { mutableStateOf(false) }
     var editingDetailScale by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
@@ -84,7 +86,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
     val cameraEntry = remember { FocusRequester() }
     var restoreCameraEntry by remember { mutableStateOf(false) }
     LaunchedEffect(cameraSettings) {
-        if (!cameraSettings) {
+        if (!cameraSettings && !phone) {
             (if (restoreCameraEntry) cameraEntry else first).requestFocusWhenReady()
             restoreCameraEntry = false
         }
@@ -99,10 +101,11 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
         } else LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
-            contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
+            contentPadding = if (phone) PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                else PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { Text("Настройки", style = MaterialTheme.typography.headlineMedium, color = Palette.Text) }
+            if (!phone) item { Text("Настройки", style = MaterialTheme.typography.headlineMedium, color = Palette.Text) }
             item {
                 Choice(
                     "Автовоспроизведение", "Следующая серия запускается после обратного отсчёта",
@@ -115,7 +118,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     listOf(3000 to "3 с", 5000 to "5 с", 8000 to "8 с", 0 to "Никогда"), s.controlsTimeoutMs,
                 ) { v -> vm.update { it.copy(controlsTimeoutMs = v) } }
             }
-            item {
+            if (!phone) item {
                 Choice(
                     "Шаг перемотки", "При удержании ускоряется ×3 и ×6",
                     listOf(5 to "5 с", 10 to "10 с", 15 to "15 с", 30 to "30 с"), s.seekStepSec,
@@ -154,7 +157,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     ) { v -> vm.update { it.copy(filmPromptMinutes = v) } }
                 }
             }
-            item {
+            if (!phone) item {
                 SettingRow("Масштаб интерфейса", if (tablet) "Кнопки − и + меняют масштаб" else "Enter — изменить стрелками ←/→") {
                     Stepper(
                         value = s.uiScale, onChange = { v -> vm.update { it.copy(uiScale = v) } }, format = { "$it%" },
@@ -163,7 +166,7 @@ fun SettingsScreen(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
                     )
                 }
             }
-            item {
+            if (!phone) item {
                 SettingRow("Масштаб страницы тайтла", "Дополнительно к общему масштабу") {
                     Stepper(
                         value = s.detailScale, onChange = { v -> vm.update { it.copy(detailScale = v) } }, format = { "$it%" },
@@ -246,6 +249,7 @@ private fun FilmMinutesSetting(
 
 @Composable
 internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
+    val phone = LocalPhone.current
     val options by vm.cameraOptions.collectAsStateWithLifecycle(CameraOptions())
     val change by vm.cameraIdChange.collectAsStateWithLifecycle()
     val first = remember { FocusRequester() }
@@ -261,12 +265,12 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
+        contentPadding = if (phone) PaddingValues(16.dp) else PaddingValues(horizontal = Insets.Horizontal, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                CameraPill("← Настройки", null, onBack)
+                if (!phone) CameraPill("← Настройки", null, onBack)
                 Text("Камеры", style = MaterialTheme.typography.headlineMedium, color = Palette.Text)
             }
         }
@@ -299,7 +303,10 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
             ) {
                 Text("Создать новый идентификатор?", style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
                 Text("Старый идентификатор будет заменён. Избранные камеры и настройки звука сохранятся.", color = Palette.TextDim)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (phone) {
+                    ActionButton("Отмена", vm::cancelCameraIdChange, Modifier.focusRequester(cancel), primary = true)
+                    ActionButton("Создать новый", vm::confirmCameraIdChange)
+                } else Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     CameraPill("Отмена", null, vm::cancelCameraIdChange, modifier = Modifier.focusRequester(cancel))
                     CameraPill("Создать новый", null, vm::confirmCameraIdChange)
                 }
@@ -311,7 +318,7 @@ internal fun CameraSettings(vm: SettingsViewModel, onBack: () -> Unit) {
 @Composable
 private fun SettingRow(label: String, desc: String, responsive: Boolean = false, control: @Composable () -> Unit) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().background(Palette.Surface, RoundedCornerShape(12.dp)).padding(horizontal = if (LocalPhone.current) 16.dp else 24.dp, vertical = 16.dp),
     ) {
         val labels: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier) {
@@ -335,7 +342,7 @@ private fun SettingRow(label: String, desc: String, responsive: Boolean = false,
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun <T> Choice(
+internal fun <T> Choice(
     label: String,
     desc: String,
     options: List<Pair<T, String>>,

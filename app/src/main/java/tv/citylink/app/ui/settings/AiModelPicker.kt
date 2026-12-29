@@ -20,6 +20,8 @@ import tv.citylink.app.data.*
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.StackOnPhone
 import tv.citylink.app.ui.theme.Palette
 import java.text.NumberFormat
 import java.util.Locale
@@ -28,14 +30,15 @@ import java.util.Locale
 internal fun AiModelPicker(
     ai: AiReviews, current: AiModel, title: String, onDismiss: () -> Unit, onPick: (AiModel) -> Unit,
 ) {
+    val phone = LocalPhone.current
     var provider by remember { mutableStateOf(current.provider) }
     var confirm by remember { mutableStateOf<AiModel?>(null) }
     val activeTab = remember { FocusRequester() }
     val focus = remember { FocusRequester() }
     val back = { if (confirm != null) confirm = null else onDismiss() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(18.dp).widthIn(max = 680.dp).fillMaxWidth()
-            .background(Palette.Surface, RoundedCornerShape(18.dp)).padding(22.dp),
+        Column(Modifier.padding(if (phone) 12.dp else 18.dp).widthIn(max = 680.dp).fillMaxWidth()
+            .background(Palette.Surface, RoundedCornerShape(18.dp)).padding(if (phone) 16.dp else 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val pending = confirm
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -82,15 +85,14 @@ internal fun AiModelPicker(
                         models.forEach { entry ->
                             val model = entry.model
                             key(model) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    val button = Modifier.width(196.dp)
+                                StackOnPhone(12.dp, Alignment.CenterVertically) { flexible ->
+                                    val button = (if (phone) Modifier.fillMaxWidth() else Modifier.width(196.dp))
                                         .then(if (entry == initial) Modifier.focusRequester(selected) else Modifier)
                                         .then(if (entry == models.first()) Modifier.focusProperties { up = activeTab } else Modifier)
                                     ActionButton((if (model == current) "✓ " else "") + model.title, {
                                         if (entry.paid || model.paid) confirm = model else onPick(model)
                                     }, button, primary = model == current)
-                                    Column(Modifier.weight(1f)) {
+                                    Column(flexible) {
                                         Text(model.hint, style = MaterialTheme.typography.bodyMedium, color = Palette.Text)
                                         if (entry.remaining != null) Text(
                                             "Осталось " + NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru")).format(entry.remaining) + " ток.",
@@ -102,7 +104,7 @@ internal fun AiModelPicker(
                             }
                         }
                     }
-                    LaunchedEffect(initial.model) { selected.requestFocusWhenReady() }
+                    if (!phone) LaunchedEffect(initial.model) { selected.requestFocusWhenReady() }
                 }
             }
         }

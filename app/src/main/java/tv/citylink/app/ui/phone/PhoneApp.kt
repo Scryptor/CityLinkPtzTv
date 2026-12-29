@@ -5,6 +5,7 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -42,7 +43,7 @@ import tv.citylink.app.ui.cameras.cameraGridViewModel
 import tv.citylink.app.ui.nav.*
 import tv.citylink.app.ui.theme.CityLinkTheme
 import tv.citylink.app.ui.theme.Palette
-import tv.citylink.app.ui.tv.TvScreen
+import tv.citylink.app.ui.tv.PhoneTv
 import tv.citylink.app.ui.tv.TvWatchScreen
 import tv.citylink.app.update.ReleaseHost
 
@@ -97,7 +98,10 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
             Column(Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(contentInsets)) {
                 if (settings || cameras) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") { nav.popBackStack() }
+                        val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                        PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") {
+                            dispatcher?.onBackPressed() ?: nav.popBackStack()
+                        }
                         PhoneTitle(if (settings) "Настройки" else "Камеры")
                     }
                 } else if (current != null) {
@@ -120,7 +124,7 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                     composable<Search> { PhoneSearch(nav) }
                     composable<Library> { PhoneLibrary(nav) }
                     composable<Settings> { screens.settings(nav) }
-                    composable<Tv> { TvScreen(nav, it) }
+                    composable<Tv> { PhoneTv(nav, it) }
                     composable<TvWatch> { TvWatchScreen(nav, it) }
                     composable<Cameras> { parent ->
                         CameraScreen(cameraGridViewModel(parent)) { id, onlyFavorites ->

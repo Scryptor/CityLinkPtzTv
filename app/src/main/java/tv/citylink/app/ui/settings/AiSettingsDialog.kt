@@ -28,6 +28,8 @@ import tv.citylink.app.data.AiProvider
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.StackOnPhone
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -52,6 +54,7 @@ private fun AiSettingsDialog(
     ai: AiReviews, enabled: Boolean, model: AiModel, onModel: (AiModel) -> Unit,
     onEnabled: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
+    val phone = LocalPhone.current
     var choosing by remember { mutableStateOf(false) }
     val cloud = model.provider == AiProvider.CLOUD
     val focus = remember { FocusRequester() }
@@ -97,8 +100,8 @@ private fun AiSettingsDialog(
         ),
     ) {
         Column(
-            Modifier.padding(24.dp).widthIn(max = 660.dp).fillMaxWidth()
-                .background(Palette.Surface, RoundedCornerShape(20.dp)).padding(26.dp),
+            Modifier.padding(if (phone) 12.dp else 24.dp).widthIn(max = 660.dp).fillMaxWidth()
+                .background(Palette.Surface, RoundedCornerShape(20.dp)).padding(if (phone) 16.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -115,16 +118,17 @@ private fun AiSettingsDialog(
                 }
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (phone) Text("AI-обзоры и поиск частей фильма", color = Palette.Text)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("AI-обзоры и поиск частей фильма", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        if (!phone) Text("AI-обзоры и поиск частей фильма", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                             color = Palette.Text)
                         FilterChip("Вкл", enabled, { onEnabled(true) })
                         FilterChip("Выкл", !enabled, { onEnabled(false) })
                     }
                     Column(Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("По умолчанию", Modifier.weight(1f), color = Palette.Text)
+                        StackOnPhone(8.dp, Alignment.CenterVertically) { flexible ->
+                            Text("По умолчанию", flexible, color = Palette.Text)
                             ActionButton(model.label, { if (!checking) choosing = true }, primary = true)
                         }
                         val description = when (hasKey) {
@@ -150,7 +154,8 @@ private fun AiSettingsDialog(
                             null -> Unit
                         }
                     }
-                    Text("Удерживайте ОК на кнопке AI, чтобы выбрать модель на один раз. " +
+                    Text((if (phone) "Стрелка рядом с кнопкой «Обзор ИИ» позволяет выбрать модель на один раз. "
+                        else "Удерживайте ОК на кнопке AI, чтобы выбрать модель на один раз. ") +
                         if (cloud) "Проверка ключа отправляет короткий запрос в Cloud.ru." else "Обзоры используют токены вашего проекта.",
                         style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
                 }
@@ -190,7 +195,7 @@ internal fun ConfirmKeyRemoval(ai: AiReviews, model: AiModel, onCancel: () -> Un
             Text("Удалятся ключ и сохранённые обзоры только этого сервиса. Второй ключ останется на устройстве.",
                 style = MaterialTheme.typography.bodyLarge, color = Palette.TextDim)
             problem?.let { Text(it, color = Palette.Gold) }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            StackOnPhone(14.dp) {
                 ActionButton("Отмена", dismiss, Modifier.focusRequester(cancel))
                 ActionButton(if (busy) "Удаляем…" else "Удалить", {
                     if (busy) return@ActionButton

@@ -82,8 +82,8 @@ internal fun <T> PhoneTabs(
     val list = rememberLazyListState()
     LaunchedEffect(activeIndex) {
         val layout = list.layoutInfo
-        if (layout.visibleItemsInfo.none { it.index == activeIndex && it.offset + it.size <= layout.viewportEndOffset }) {
-            list.scrollToItem((activeIndex - 1).coerceAtLeast(0))
+        if (layout.visibleItemsInfo.none { it.index == activeIndex && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset }) {
+            list.scrollToItem(activeIndex)
         }
     }
     LazyRow(

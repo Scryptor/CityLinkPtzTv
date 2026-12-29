@@ -56,6 +56,11 @@ internal fun PhoneSearch(nav: NavHostController) {
     val query by vm.query.collectAsStateWithLifecycle()
     val type by vm.type.collectAsStateWithLifecycle()
     val state by vm.results.collectAsStateWithLifecycle()
+    val connected by app.networkAvailable.collectAsStateWithLifecycle()
+    val pending = state == SearchUiState.Loading || (state as? SearchUiState.Results)?.loadingMore == true
+    LaunchedEffect(connected, pending) {
+        if (!connected && pending) vm.onNetworkLost()
+    }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

@@ -36,13 +36,15 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import tv.citylink.app.player.CameraAudio
 import tv.citylink.app.ui.components.onTouchClick
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
 private fun OverlayIcon(icon: ImageVector, label: String, onTap: () -> Unit, tint: Color = Color.White) {
     Icon(
         icon, label,
-        Modifier.background(Color.Black.copy(alpha = .65f), CircleShape).onTouchClick(onTap).padding(11.dp).size(22.dp),
+        Modifier.background(Color.Black.copy(alpha = .65f), CircleShape).onTouchClick(onTap).padding(if (LocalPhone.current) 13.dp else 11.dp).size(22.dp),
         tint = tint,
     )
 }
@@ -119,13 +121,15 @@ internal fun CameraFooter(
         )
             .padding(start = 36.dp, end = 36.dp, top = 54.dp, bottom = 26.dp),
     ) {
-        val wide = maxWidth > 680.dp
+        val phone = LocalPhone.current
+        val wide = !phone && maxWidth > 680.dp
         Row(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (wide) CameraHint("↑ ↓", "Переключить", overVideo = true)
-            Box(Modifier.onTouchClick(onList)) { CameraHint("ОК", "Список камер", overVideo = true) }
+            if (phone) PhoneButton("Список камер", onClick = onList)
+            else Box(Modifier.onTouchClick(onList)) { CameraHint("ОК", "Список камер", overVideo = true) }
             if (wide) CameraHint("↩", "К сетке", overVideo = true)
             Spacer(Modifier.weight(1f))
             OverlayIcon(Icons.Filled.ChevronLeft, "Предыдущая камера", { onStep(-1) })

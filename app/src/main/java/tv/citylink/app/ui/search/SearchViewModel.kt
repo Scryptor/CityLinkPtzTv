@@ -102,6 +102,18 @@ class SearchViewModel(private val repo: SearchRepository) : ViewModel() {
         return shown
     }
 
+    internal fun onNetworkLost() {
+        val state = _results.value
+        val message = "Нет подключения к сети"
+        val interrupted = when (state) {
+            SearchUiState.Loading -> SearchUiState.Error(message)
+            is SearchUiState.Results -> if (state.loadingMore) state.copy(loadingMore = false, moreError = message) else return
+            else -> return
+        }
+        searchJob?.cancel()
+        _results.value = interrupted
+    }
+
     fun retry() = search()
 
     fun repeatSearch(entry: RecentSearch) {

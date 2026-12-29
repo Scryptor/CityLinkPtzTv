@@ -64,7 +64,11 @@ internal fun PhoneHome(nav: NavHostController) {
         when (val s = state) {
             HomeUiState.Loading -> PhoneLoading()
             is HomeUiState.Error -> PhoneMessage(s.message, "Повторить", vm::retry)
-            HomeUiState.Empty -> PhoneMessage("Загружаем каталог…", "Обновить", vm::syncNow)
+            HomeUiState.Empty -> {
+                val connected by app.networkAvailable.collectAsStateWithLifecycle()
+                PhoneMessage(if (connected) "Загружаем каталог…" else "Нет подключения к сети",
+                    "Обновить", vm::syncNow)
+            }
             is HomeUiState.Ready -> {
                 val featured = s.continueItems.firstOrNull() ?: s.updates.firstOrNull()
                     ?: HOME_SECTIONS.firstNotNullOfOrNull { picks[it]?.firstOrNull() } ?: s.history.firstOrNull()

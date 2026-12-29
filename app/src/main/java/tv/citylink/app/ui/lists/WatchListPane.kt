@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.runtime.*
@@ -37,6 +39,9 @@ import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.home.ConfirmDialog
 import tv.citylink.app.ui.nav.Player
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
+import tv.citylink.app.ui.phone.PhoneIcon
 import tv.citylink.app.ui.theme.Insets
 import tv.citylink.app.ui.theme.Palette
 
@@ -51,6 +56,7 @@ internal fun WatchListPane(
     onEpisode: (Player) -> Unit,
     onOpen: (WatchEntry) -> Unit,
 ) {
+    val phone = LocalPhone.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<List<WatchList>?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(initialListId) }
@@ -65,7 +71,7 @@ internal fun WatchListPane(
     var message by remember { mutableStateOf<String?>(null) }
     val createFocus = remember { FocusRequester() }
     val addFocus = remember { FocusRequester() }
-    val active = data?.firstOrNull { it.id == selected } ?: data?.firstOrNull()
+    val active = data?.firstOrNull { it.id == selected } ?: if (phone) null else data?.firstOrNull()
     fun reload() {
         scope.launch { data = listOperation({ message = it }) { service.lists() } }
     }
@@ -144,24 +150,27 @@ internal fun WatchListPane(
             else { movingTo = null; focus = entry.id }
         }
     }
+    BackHandler(phone && list != null && movingTo == null && edit == null) { pick(0) }
     BackHandler(movingTo != null) { finishMove(false) }
     val loaded = data
     if (loaded == null) {
-        Row(Modifier.padding(Insets.Horizontal)) {
+        Row(Modifier.padding(if (phone) 16.dp else Insets.Horizontal)) {
             Text(message ?: "Загрузка…", color = Palette.TextDim)
             if (message != null) ActionButton("Повторить", ::reload)
         }
         return
     }
     LaunchedEffect(list?.id, list?.entries?.size, focus) {
-        if (focus != null && list?.entries.isNullOrEmpty()) {
+        if (!phone && focus != null && list?.entries.isNullOrEmpty()) {
             (if (list == null) createFocus else addFocus).requestFocusWhenReady()
             focus = null
         }
     }
-    Box(Modifier.fillMaxSize().padding(horizontal = Insets.Horizontal, vertical = 14.dp)) {
+    val listScroll = rememberLazyListState()
+    Box(Modifier.fillMaxSize().padding(horizontal = if (phone) 16.dp else Insets.Horizontal, vertical = 14.dp)) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            LazyColumn(Modifier.fillMaxWidth(0.29f).fillMaxHeight(),
+            if (!phone || list == null) LazyColumn(
+                Modifier.fillMaxWidth(if (phone) 1f else 0.29f).fillMaxHeight(), state = listScroll,
                 verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                 items(loaded, key = { it.id }) { row ->
                     ListTile({ pick(row.id) }, Modifier.fillMaxWidth(), row.id == list?.id) {
@@ -183,11 +192,22 @@ internal fun WatchListPane(
                 }
             }
             if (list == null) {
-                Text("Создайте список или импортируйте готовый.", color = Palette.TextDim, modifier = Modifier.padding(18.dp))
+                if (!phone) Text("Создайте список или импортируйте готовый.", color = Palette.TextDim, modifier = Modifier.padding(18.dp))
             } else key(list.id) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (movingTo != null && entry != null) {
                         MoveBar(movingTo!!, list.entries.size, { movingTo = it }, finishMove)
+                    } else if (phone) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Все списки") { pick(0) }
+                            Text(list.name, Modifier.weight(1f), color = Palette.Text, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+                            PhoneIcon(Icons.Rounded.DeleteOutline, "Удалить список") { edit = Edit.DELETE }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PhoneButton("＋ Добавить", Modifier.weight(1f), primary = true) { edit = Edit.ADD }
+                            PhoneButton("Переименовать", Modifier.weight(1.2f)) { edit = Edit.RENAME }
+                        }
                     } else {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,6 +311,16 @@ internal fun WatchListPane(
 private fun MoveBar(position: Int, size: Int, move: (Int) -> Unit, finish: (Boolean) -> Unit) {
     val grab = remember { FocusRequester() }
     fun shift(delta: Int) = move((position+delta).coerceIn(0, size-1))
+    if (LocalPhone.current) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PhoneIcon(Icons.Rounded.Close, "Отменить перемещение") { finish(false) }
+            PhoneIcon(Icons.Rounded.KeyboardArrowUp, "Выше") { shift(-1) }
+            Text("${position + 1} из $size", Modifier.weight(1f), color = Palette.Text)
+            PhoneIcon(Icons.Rounded.KeyboardArrowDown, "Ниже") { shift(1) }
+            PhoneIcon(Icons.Default.Check, "Сохранить порядок") { finish(true) }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).onPreviewKeyEvent { e ->
         val delta = when (e.key) { Key.DirectionDown -> 1; Key.DirectionUp -> -1; else -> return@onPreviewKeyEvent false }
         if (e.type == KeyEventType.KeyDown) shift(delta)
@@ -313,12 +343,18 @@ private fun EntryRows(
     open: (WatchEntry) -> Unit, actions: (WatchEntry) -> Unit,
 ) {
     val scroll = rememberLazyListState()
+    val phone = LocalPhone.current
     val target = remember { FocusRequester() }
     val toFocus = rows.indexOfFirst { it.id == focus }.takeIf { it >= 0 }
         ?: rows.indexOfFirst { it.id == resume }.coerceAtLeast(0)
     LaunchedEffect(focus, movingTo) {
         if (movingTo != null) scroll.scrollToItem((movingTo - 1).coerceAtLeast(0))
         else if (focus != null) {
+            if (phone) {
+                if (focus != 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == toFocus }) scroll.scrollToItem(toFocus)
+                focused()
+                return@LaunchedEffect
+            }
             scroll.scrollToItem((toFocus - 1).coerceAtLeast(0))
             target.requestFocusWhenReady()
             focused()

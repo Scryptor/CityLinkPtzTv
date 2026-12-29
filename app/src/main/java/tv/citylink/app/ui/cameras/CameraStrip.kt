@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import tv.citylink.app.player.CameraAudio
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -34,6 +35,10 @@ internal fun CameraStrip(
     val items = state.grid.visible
     val index = items.indexOfFirst { it.id == state.stripId }
     if (index < 0) return
+    if (LocalPhone.current) {
+        PhoneCameraStrip(state, index, onSelect, onStar, modifier)
+        return
+    }
     BoxWithConstraints(
         modifier.fillMaxWidth().background(
             Brush.verticalGradient(0f to Color.Transparent, .32f to Palette.Scrim, 1f to Palette.Bg),

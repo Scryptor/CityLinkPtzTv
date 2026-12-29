@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -38,6 +37,8 @@ import tv.citylink.app.BuildConfig
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.StackOnPhone
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -106,6 +107,7 @@ internal fun ReleaseDialog(
     needsPermission: Boolean = false,
     onAction: () -> Unit,
 ) {
+    val phone = LocalPhone.current
     val release = offer.release
     val later = remember { FocusRequester() }
     val busy = offer.progress != null || offer.installing
@@ -121,8 +123,8 @@ internal fun ReleaseDialog(
     ) {
         LaunchedEffect(offer.ready) { later.requestFocusWhenReady() }
         Column(
-            Modifier.padding(24.dp).widthIn(max = 540.dp).fillMaxWidth()
-                .background(Palette.Surface, RoundedCornerShape(20.dp)).padding(26.dp),
+            Modifier.padding(if (phone) 14.dp else 24.dp).widthIn(max = 540.dp).fillMaxWidth()
+                .background(Palette.Surface, RoundedCornerShape(20.dp)).padding(if (phone) 16.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -148,7 +150,7 @@ internal fun ReleaseDialog(
                     style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            StackOnPhone(16.dp) {
                 ActionButton("Позже", { if (!offer.installing) onLater() }, Modifier.focusRequester(later))
                 ActionButton(action, { if (!busy) onAction() }, primary = !busy)
             }

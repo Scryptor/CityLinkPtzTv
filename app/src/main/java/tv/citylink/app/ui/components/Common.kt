@@ -42,6 +42,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import tv.citylink.app.ui.theme.Insets
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.PhoneButton
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -135,6 +137,10 @@ fun FilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalPhone.current) {
+        PhoneButton(label, modifier, active = selected, onClick = onClick)
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.onTouchClick(onClick),
@@ -160,6 +166,10 @@ fun ActionButton(
     primary: Boolean = false,
     active: Boolean = false,
 ) {
+    if (LocalPhone.current) {
+        PhoneButton(text, modifier, primary = primary, active = active, onClick = onClick)
+        return
+    }
     Button(
         onClick = onClick,
         modifier = modifier.onTouchClick(onClick),
@@ -200,6 +210,14 @@ fun Stepper(
     fun adjust(direction: Int) {
         val adjusted = (value.toLong() + direction * step.toLong()).coerceIn(min.toLong(), max.toLong())
         onChange(adjusted.toInt())
+    }
+    if (LocalPhone.current) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            PhoneButton("−", Modifier.width(48.dp)) { adjust(-1) }
+            Text(format(value), color = Palette.Text, style = MaterialTheme.typography.titleMedium)
+            PhoneButton("+", Modifier.width(48.dp)) { adjust(1) }
+        }
+        return
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),

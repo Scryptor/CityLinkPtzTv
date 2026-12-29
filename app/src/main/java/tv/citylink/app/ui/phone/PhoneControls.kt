@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -87,5 +89,21 @@ internal fun PhoneMessage(message: String, action: String? = null, retry: () -> 
     ) {
         Text(message, color = Palette.TextDim, textAlign = TextAlign.Center, fontSize = 15.sp)
         if (action != null) PhoneButton(action, primary = true, onClick = retry)
+    }
+}
+
+/** Сохраняет горизонтальные группы телевизора. На узком экране каждый элемент получает всю ширину. */
+@Composable
+internal fun StackOnPhone(
+    gap: Dp,
+    alignment: Alignment.Vertical = Alignment.Top,
+    content: @Composable (Modifier) -> Unit,
+) {
+    if (LocalPhone.current) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            content(Modifier.fillMaxWidth())
+        }
+    } else Row(verticalAlignment = alignment, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        content(Modifier.weight(1f))
     }
 }

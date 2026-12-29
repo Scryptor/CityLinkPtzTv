@@ -7,6 +7,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -68,6 +70,9 @@ class AppContainer(context: Context) {
 
     internal val cameras = tv?.let { CameraRepository { CitylinkCameraSource(okHttp) } }
 
+    private val connected = MutableStateFlow(true)
+    internal val networkAvailable = connected.asStateFlow()
+
     init {
         cameras?.let { repo ->
             appScope.launch {
@@ -82,6 +87,7 @@ class AppContainer(context: Context) {
             // Срок жизни наблюдателя и репозитория совпадает со сроком жизни приложения.
             context.applicationContext.getSystemService(ConnectivityManager::class.java)?.let { manager ->
                 val initial = manager.activeNetwork
+                connected.value = initial != null
                 if (initial == null) repo.networkChanged(false)
                 manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                     private var active = initial
@@ -89,12 +95,14 @@ class AppContainer(context: Context) {
                     override fun onAvailable(network: Network) {
                         if (network == active) return
                         active = network
+                        connected.value = true
                         repo.networkChanged(true)
                     }
 
                     override fun onLost(network: Network) {
                         if (network != active) return
                         active = null
+                        connected.value = false
                         repo.networkChanged(false)
                     }
                 })

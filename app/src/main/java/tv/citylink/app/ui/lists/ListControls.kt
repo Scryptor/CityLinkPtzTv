@@ -37,6 +37,7 @@ import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 
 @Composable
@@ -45,11 +46,12 @@ internal fun ListDialog(
     close: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val phone = LocalPhone.current
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(20.dp).widthIn(max = 620.dp).fillMaxWidth().imePadding()
+            Modifier.padding(if (phone) 12.dp else 20.dp).widthIn(max = 620.dp).fillMaxWidth().imePadding()
                 .background(Palette.Surface, RoundedCornerShape(20.dp))
-                .verticalScroll(rememberScrollState()).padding(24.dp),
+                .verticalScroll(rememberScrollState()).padding(if (phone) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -127,7 +129,7 @@ internal fun ListTile(
             focusedContainerColor = Color.White, focusedContentColor = Color.Black,
         ),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 13.dp, vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = if (LocalPhone.current) 48.dp else 44.dp).padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             content = content)
     }

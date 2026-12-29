@@ -33,6 +33,8 @@ import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.home.ConfirmDialog
+import tv.citylink.app.ui.phone.LocalPhone
+import tv.citylink.app.ui.phone.StackOnPhone
 import tv.citylink.app.ui.theme.Palette
 
 private object PickList : ActivityResultContracts.GetContent() {
@@ -122,6 +124,7 @@ internal fun ImportDialog(
             onConfirm = { pending = null; read { bytes } }, onDismiss = { pending = null })
         return
     }
+    val phone = LocalPhone.current
     ListDialog("Импорт списка", close) {
         when {
             loading -> Text("Читаем документ…", color = Palette.Text)
@@ -139,7 +142,7 @@ internal fun ImportDialog(
                 Text("Найдено ${titles.size} из ${rows.size}. Выберите строку, чтобы исправить совпадение.",
                     color = if (missing > 0) Palette.Gold else Palette.TextDim)
                 if (duplicates > 0) Text("Повторных пунктов — $duplicates. Оставим первое вхождение.", color = Palette.Gold)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StackOnPhone(12.dp) {
                     ActionButton(if (missing == 0) "Создать список" else "Уточнить", {
                         when {
                             missing > 0 -> correct = rows.first { it.match == null }
@@ -167,10 +170,11 @@ internal fun ImportDialog(
             }
             else -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton("С телефона или ПК", { receiving = true }, Modifier.focusRequester(focus))
+                    ActionButton(if (phone) "С другого устройства" else "С телефона или ПК", { receiving = true }, Modifier.focusRequester(focus))
                     ActionButton("Из файла", {
                         try { picker.launch("*/*") } catch (_: android.content.ActivityNotFoundException) {
-                            problem = "Нет файлового менеджера. Вставьте текст или используйте телефон."
+                            problem = if (phone) "Нет файлового менеджера. Вставьте текст списка."
+                            else "Нет файлового менеджера. Вставьте текст или используйте телефон."
                         }
                     })
                     ActionButton("Вставить", {
@@ -252,12 +256,17 @@ private fun ReceiveList(documents: ListDocuments, close: () -> Unit, received: (
             error = "Не удалось открыть приём. Проверьте подключение к домашней сети."
         }
     }
-    ListDialog("Передать на телевизор", close) {
+    val phone = LocalPhone.current
+    ListDialog(if (phone) "Передать на телефон" else "Передать на телевизор", close) {
         if (error == null) {
             val active = session
             if (active == null) Text("Готовим адрес…", color = Palette.TextDim)
             else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (phone) {
+                    TransferCode(active.qrCode)
+                    Text("Откройте адрес на другом устройстве в той же сети.", color = Palette.Text)
+                    Text(active.url, color = Palette.Accent, style = MaterialTheme.typography.titleMedium)
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     TransferCode(active.qrCode)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Наведите камеру телефона на код или откройте адрес на компьютере в той же сети.",

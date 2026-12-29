@@ -34,6 +34,7 @@ import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.detail.formatTime
 import tv.citylink.app.ui.nav.Player
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 
 /** Запрашиваем только сериалы в видимой части списка. Открытие карточки и запуск — отдельные действия. */
@@ -104,7 +105,11 @@ internal fun SeriesInList(
                         append("Серия ${selected.number}")
                         if (selected.positionSec > 0) append(" · ${formatTime(selected.positionSec)}")
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    if (LocalPhone.current) {
+                        Text("Просмотрено ${data.completed} из ${data.items.size}", color = Palette.TextDim,
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text(hint, color = Palette.Text, style = MaterialTheme.typography.labelLarge)
+                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("Просмотрено ${data.completed} из ${data.items.size}", color = Palette.TextDim,
                             style = MaterialTheme.typography.bodyMedium)
@@ -115,7 +120,7 @@ internal fun SeriesInList(
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val gap = 6.dp
                         val width = ((maxWidth + gap) / data.items.size - gap)
-                            .coerceIn(if (data.multipleSeasons) 76.dp else 44.dp, 82.dp)
+                            .coerceIn(if (data.multipleSeasons) 76.dp else if (LocalPhone.current) 48.dp else 44.dp, 82.dp)
                         LazyRow(Modifier.fillMaxWidth(), state = scroll, horizontalArrangement = Arrangement.spacedBy(gap)) {
                             itemsIndexed(data.items, key = { _, ep -> ep.id }) { i, ep ->
                                 val description = if (data.multipleSeasons) "${item.label}, сезон ${ep.season}" else item.label
@@ -159,7 +164,7 @@ private fun EpisodeButton(
     }
     Surface(
         onClick = play,
-        modifier = modifier.height(40.dp).onTouchClick(play).semantics {
+        modifier = modifier.height(if (LocalPhone.current) 48.dp else 40.dp).onTouchClick(play).semantics {
             contentDescription = description
             stateDescription = status
         },
