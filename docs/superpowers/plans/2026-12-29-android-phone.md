@@ -43,9 +43,9 @@
 
 Интерфейсы — `PhoneHome(nav: NavHostController)`, `PhoneCatalog(nav: NavHostController)`, `PhoneSearch(nav: NavHostController)`, `PhoneLibrary(nav: NavHostController)`. Использовать состояние и методы существующих ViewModel и переход openDetail.
 
-- [ ] Закрепить две колонки при 360 dp и три при 480 dp, действие на карточке и появление фильтров в тестах.
-- [ ] Добавить компактные ряды с догрузкой, адаптивную сетку, явные фильтры, поиск и историю, статусы и списки. Вход и возврат сохраняют прокрутку. Проверить пустое состояние и повтор запроса.
-- [ ] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneBrowseTest' --tests '*CatalogViewModelTest' --tests '*RecentSearchesTest' :app:assembleStandaloneDebugAndroidTest` и PhoneBrowseUiTest на телефоне. Ожидаются зелёные тесты, при открытой клавиатуре видны выдача или подсказка. Сохранить этап в git.
+- [x] Закрепить две колонки при 360 dp и три при 480 dp, действие на карточке и появление фильтров в тестах.
+- [x] Добавить компактные ряды с догрузкой, адаптивную сетку, явные фильтры, поиск и историю, статусы и списки. Вход и возврат сохраняют прокрутку. Проверить пустое состояние и повтор запроса.
+- [x] Проверить `./gradlew :app:testStandaloneDebugUnitTest --tests '*PhoneBrowseTest' --tests '*CatalogViewModelTest' --tests '*RecentSearchesTest' :app:assembleStandaloneDebugAndroidTest` и PhoneBrowseUiTest на телефоне. Ожидаются зелёные тесты, при открытой клавиатуре видны выдача или подсказка. Сохранить этап в git.
 
 ### Task 3: Карточка, серии и дополнительные действия
 

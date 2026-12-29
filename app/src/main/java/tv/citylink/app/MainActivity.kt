@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
 import tv.citylink.app.player.isUgoosX4q
 import tv.citylink.app.ui.phone.PhoneApp
 import tv.citylink.app.ui.phone.usePhoneUi
@@ -30,7 +31,10 @@ class MainActivity : ComponentActivity() {
             packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN),
             resources.configuration.smallestScreenWidthDp,
         )
-        if (phone && savedInstanceState == null) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (phone) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (savedInstanceState == null) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         if (standalone && !television) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)

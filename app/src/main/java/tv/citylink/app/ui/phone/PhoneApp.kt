@@ -83,7 +83,8 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                 }
             }
             BackHandler(current != null && current.route != Home) { nav.navigateTop(Home) }
-            Column(Modifier.fillMaxSize().background(Palette.Bg)) {
+            val contentInsets = if (video) WindowInsets.displayCutout else WindowInsets.safeDrawing
+            Column(Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(contentInsets)) {
                 if (settings || cameras) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                         PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") { nav.popBackStack() }
@@ -104,10 +105,10 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                     }
                 }
                 NavHost(nav, startDestination = Home, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    composable<Home> { screens.home(nav) }
-                    composable<Catalog> { screens.catalog(nav) }
-                    composable<Search> { screens.search(nav) }
-                    composable<Library> { screens.library(nav) }
+                    composable<Home> { PhoneHome(nav) }
+                    composable<Catalog> { PhoneCatalog(nav) }
+                    composable<Search> { PhoneSearch(nav) }
+                    composable<Library> { PhoneLibrary(nav) }
                     composable<Settings> { screens.settings(nav) }
                     composable<Tv> { TvScreen(nav, it) }
                     composable<TvWatch> { TvWatchScreen(nav, it) }

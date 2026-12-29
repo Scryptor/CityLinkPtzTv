@@ -261,7 +261,7 @@ internal fun Modifier.filterFocus(): Modifier {
     return background(Color(0xFF21442E), shape).border(2.dp, FilterGreen, shape)
 }
 
-private fun CatalogFilter.isFiltered(field: Field) = when (field) {
+internal fun CatalogFilter.isFiltered(field: Field) = when (field) {
     Field.GENRES -> hasGenreFilter
     Field.COUNTRY -> country != 0
     Field.QUALITY -> quality.isNotEmpty()
@@ -270,7 +270,7 @@ private fun CatalogFilter.isFiltered(field: Field) = when (field) {
     else -> false
 }
 
-private fun CatalogFilter.summary(field: Field, choices: List<Pair<Int, String>>): String? = when (field) {
+internal fun CatalogFilter.summary(field: Field, choices: List<Pair<Int, String>>): String? = when (field) {
     Field.TYPE -> CatalogFilters.TYPES.first { it.first == type }.second
     Field.SECTION -> section.label
     Field.GENRES -> genreSummary(choices)
