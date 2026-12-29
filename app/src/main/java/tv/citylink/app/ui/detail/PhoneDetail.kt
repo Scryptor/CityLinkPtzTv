@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -106,7 +107,7 @@ internal fun PhoneDetail(
                                 PhoneIcon(Icons.Rounded.ExpandMore, "Выбрать модель для обзора", onClick = chooseAi)
                             }
                         }
-                        PhoneButton("Моно", icon = Icons.Rounded.VolumeUp, active = state.mono, onClick = vm::toggleMono)
+                        PhoneButton("Моно", icon = Icons.AutoMirrored.Rounded.VolumeUp, active = state.mono, onClick = vm::toggleMono)
                         if (card.watchProgress != null) PhoneButton("Сбросить прогресс", onClick = onReset)
                     }
                     if (step == null) FilmDetailActions(card, onFilm)

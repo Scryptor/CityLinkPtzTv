@@ -142,11 +142,11 @@ internal fun PhoneGrid(
 
 @Composable
 internal fun PhoneLoading() {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        repeat(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(2) { SkeletonBox(Modifier.weight(1f).aspectRatio(2f / 3f)) }
-            }
-        }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(), userScrollEnabled = false,
+        contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(4) { SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -76,7 +77,13 @@ internal fun PhoneSearch(nav: NavHostController) {
         ) {
             Icon(Icons.Rounded.Search, null, tint = Palette.TextDim)
             BasicTextField(
-                query, vm::setQuery, Modifier.weight(1f).padding(start = 8.dp).heightIn(min = 48.dp),
+                query, vm::setQuery, Modifier.weight(1f).padding(start = 8.dp).heightIn(min = 48.dp)
+                    .onPreviewKeyEvent { event ->
+                        // Не отдаём отпускание Enter первой кнопке шапки после закрытия клавиатуры.
+                        if (event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                        if (event.type == KeyEventType.KeyUp) focus.clearFocus()
+                        true
+                    },
                 singleLine = true, textStyle = TextStyle(color = Palette.Text, fontSize = 16.sp),
                 cursorBrush = SolidColor(PhoneGreen), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

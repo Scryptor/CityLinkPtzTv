@@ -9,11 +9,19 @@
         tools:replace="android:required" />
 
     <application android:networkSecurityConfig="@xml/ai_network_security">
-        <activity android:name=".MainActivity" android:supportsPictureInPicture="@bool/phone_pip">
+        <activity android:name=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".PhoneActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|locale|layoutDirection|keyboardHidden|keyboard|navigation|uiMode"
+            android:theme="@style/PhoneTheme"
+            android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true" />
     </application>
 </manifest>

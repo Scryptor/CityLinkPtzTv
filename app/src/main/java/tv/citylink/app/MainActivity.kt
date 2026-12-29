@@ -1,6 +1,6 @@
 package tv.citylink.app
 
-import android.content.pm.ActivityInfo
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
@@ -32,26 +32,38 @@ class MainActivity : ComponentActivity() {
             resources.configuration.smallestScreenWidthDp,
         )
         if (phone) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            if (savedInstanceState == null) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            // Запуск с прежнего ярлыка должен возвращать в открытый экран, в том числе из PiP.
+            startActivity(Intent(this, PhoneActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+            finish()
+            return
         }
         if (standalone && !television) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         val container = (application as App).container
-        setContent {
-            if (phone) PhoneApp(container, screens) else CityLinkApp(container, screens)
-        }
+        setContent { CityLinkApp(container, screens) }
     }
-
-    private val screens = AppScreens(
-        home = { HomeScreen(it) },
-        search = { SearchScreen(it) },
-        catalog = { CatalogScreen(it) },
-        library = { LibraryScreen(it) },
-        settings = { SettingsScreen(it) },
-        detail = { nav, entry -> DetailScreen(nav, entry) },
-        player = { nav, entry -> PlayerScreen(nav, entry) },
-    )
 }
+
+/** В манифесте только у этого окна есть доступ к режиму «картинка в картинке». */
+class PhoneActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val container = (application as App).container
+        setContent { PhoneApp(container, screens) }
+    }
+}
+
+private val screens = AppScreens(
+    home = { HomeScreen(it) },
+    search = { SearchScreen(it) },
+    catalog = { CatalogScreen(it) },
+    library = { LibraryScreen(it) },
+    settings = { SettingsScreen(it) },
+    detail = { nav, entry -> DetailScreen(nav, entry) },
+    player = { nav, entry -> PlayerScreen(nav, entry) },
+)
