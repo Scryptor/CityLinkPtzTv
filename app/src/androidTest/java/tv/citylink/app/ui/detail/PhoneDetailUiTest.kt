@@ -126,11 +126,12 @@ class PhoneDetailUiTest {
         ui.setContent {
             CityLinkTheme {
                 LazyColumn(Modifier.width(360.dp)) {
-                    phoneEpisodes(card, 0, null, {}, {}, { played = it.id })
+                    phoneEpisodes(card, 0, card.seasons.first().episodes[0], {}, {}, { played = it.id })
                 }
             }
         }
-        ui.onNodeWithText("Версия 2").performTouchInput { click() }
+        ui.onNodeWithText("Версия 1").assert(hasContentDescription("Выбранная версия"))
+        ui.onNodeWithText("Версия 2").assert(hasContentDescription("Выбранная версия").not()).performTouchInput { click() }
         ui.onNodeWithText("Заставка и титры").assertDoesNotExist()
         ui.runOnIdle { assertEquals(102, played) }
     }

@@ -34,14 +34,14 @@ internal fun AddToListButton(
     if (LocalPhone.current) PhoneButton(label, modifier.focusRequester(opener)) { showing = true }
     else if (cycle == null) ActionButton(label, { showing = true }, modifier.focusRequester(opener))
     else FilterChip(label, false, { showing = true }, modifier.focusRequester(opener))
-    if (showing) PickDestination(service, card, cycle) {
+    if (showing) AddToListDialog(service, card, cycle) {
         showing = false
         scope.launch { opener.requestFocusWhenReady() }
     }
 }
 
 @Composable
-private fun PickDestination(service: WatchLists, card: ContentDto?, cycle: FilmOrder?, close: () -> Unit) {
+internal fun AddToListDialog(service: WatchLists, card: ContentDto?, cycle: FilmOrder?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var lists by remember { mutableStateOf<List<WatchList>?>(null) }
     var create by remember { mutableStateOf(false) }

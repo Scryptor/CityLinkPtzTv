@@ -1,6 +1,7 @@
 package tv.citylink.app.ui.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +37,7 @@ import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.Badge
 import tv.citylink.app.ui.components.cardBadges
 import tv.citylink.app.ui.films.FilmDetailActions
-import tv.citylink.app.ui.lists.AddToListButton
+import tv.citylink.app.ui.lists.AddToListDialog
 import tv.citylink.app.ui.phone.*
 import tv.citylink.app.ui.theme.Palette
 import java.util.Locale
@@ -50,7 +50,6 @@ internal fun PhoneDetailLoading(error: String?, back: () -> Unit, retry: () -> U
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhoneDetail(
     state: DetailUiState,
@@ -67,7 +66,9 @@ internal fun PhoneDetail(
     onAi: (() -> Unit)?,
     chooseAi: () -> Unit,
 ) {
-    var rating by remember { mutableStateOf(false) }
+    val lists = LocalAppContainer.current.backend.watchLists
+    var adding by remember(card.id) { mutableStateOf(false) }
+    var rating by remember(card.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onClick = onBack)
@@ -79,41 +80,20 @@ internal fun PhoneDetail(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item("summary") {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PhoneSynopsis(card, reviews?.likes)
                     val step = state.step
                     if (step != null) {
                         if (step.current.item.note.isNotBlank()) Text(step.current.item.note, color = Palette.Gold)
                         step.next?.let { Text("Далее по списку — ${it.item.label}", color = Palette.TextDim, fontSize = 14.sp) }
                     }
-                    val target = state.playTarget
-                    if (target != null) {
-                        PhoneButton(state.playLabel, Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow, primary = true) {
-                            onPlay(target)
-                        }
-                    } else Text("Видео недоступно", color = Palette.TextDim)
-                    state.playProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let {
-                        ProgressLine((it.positionSec.toFloat() / it.durationSec).coerceIn(0f, 1f))
-                    }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhoneButton(STATUS_LABELS[card.libraryStatus] ?: "В библиотеку",
-                            icon = if (card.libraryStatus.isEmpty()) Icons.Rounded.BookmarkAdd else null,
-                            active = card.libraryStatus.isNotEmpty(), onClick = onStatus)
-                        AddToListButton(card = card)
-                        PhoneButton(card.libraryRating?.let { "$it / 10" } ?: "Оценить",
-                            icon = Icons.Rounded.StarOutline, active = card.libraryRating != null) { rating = true }
-                        if (reviews != null) PhoneButton("Отзывы" + (reviews.count?.let { " · $it" } ?: ""),
-                            icon = Icons.Rounded.ChatBubbleOutline, onClick = onReviews)
-                        if (onAi != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PhoneButton("Обзор ИИ", icon = Icons.Rounded.AutoAwesome, onClick = onAi)
-                                PhoneIcon(Icons.Rounded.ExpandMore, "Выбрать модель для обзора", onClick = chooseAi)
-                            }
-                        }
-                        PhoneButton("Моно", icon = Icons.AutoMirrored.Rounded.VolumeUp, active = state.mono, onClick = vm::toggleMono)
-                        if (card.watchProgress != null) PhoneButton("Сбросить прогресс", onClick = onReset)
-                    }
+                    PhoneDetailActions(
+                        state = state, onPlay = onPlay, onReset = onReset,
+                        onStatus = onStatus, onRate = { rating = true },
+                        onList = if (lists != null) ({ adding = true }) else null,
+                        reviews = reviews, onReviews = onReviews, onAi = onAi,
+                        chooseAi = chooseAi, onMono = vm::toggleMono,
+                    )
                     if (step == null) FilmDetailActions(card, onFilm)
                     PhoneDescription(card.description)
                 }
@@ -123,6 +103,7 @@ internal fun PhoneDetail(
             }
         }
     }
+    if (adding && lists != null) AddToListDialog(lists, card, null) { adding = false }
     if (rating) RatingDialog(card.libraryRating, { vm.setRating(it); rating = false }) { rating = false }
 }
 
@@ -229,9 +210,13 @@ internal fun LazyListScope.phoneEpisodes(
     }
     itemsIndexed(season.episodes, key = { _, ep -> "episode:${season.id}:${ep.id}" }) { i, episode ->
         val current = target?.id == episode.id
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp))
+        val selectedVersion = current && card.isFilm
+        val shape = RoundedCornerShape(14.dp)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
+            .then(if (selectedVersion) Modifier.border(1.dp, PhoneGreen, shape) else Modifier)
             .background(if (current) PhoneGreen.copy(.13f) else Palette.Card).clickable { play(episode) }) {
-            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = if (card.isFilm) 10.dp else 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(if (episode.watched) Icons.Rounded.CheckCircle else Icons.Rounded.PlayCircle,
                     if (episode.watched) "Просмотрено" else null, tint = if (current || episode.watched) PhoneGreen else Palette.Text)
@@ -245,6 +230,7 @@ internal fun LazyListScope.phoneEpisodes(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (episode.durationSec > 0) Text(formatTime(episode.durationSec), color = Palette.TextDim, fontSize = 12.sp)
+                if (selectedVersion) Icon(Icons.Rounded.Check, "Выбранная версия", tint = PhoneGreen)
             }
             if (episode.positionSec > 0 && episode.durationSec > 0) ProgressLine(episode.positionSec.toFloat() / episode.durationSec)
         }

@@ -18,6 +18,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.citylink.app.data.*
 import tv.citylink.app.data.api.dto.ContentDto
@@ -36,7 +38,8 @@ internal fun FilmDetailActions(film: ContentDto, onOpen: (ContentDto) -> Unit) {
         suggestion = FilmSuggestion(film, service.find(film))
     }
     suggestion?.let {
-        FilmActions(service, it, fromSearch = false, onOpen = onOpen, modifier = Modifier.padding(top = 12.dp))
+        val modifier = if (LocalPhone.current) Modifier else Modifier.padding(top = 12.dp)
+        FilmActions(service, it, fromSearch = false, onOpen = onOpen, modifier = modifier)
     }
 }
 
@@ -53,8 +56,19 @@ internal fun FilmSearchAction(
     suggestion?.let { FilmActions(service, it, fromSearch = true, onOpen = onOpen, modifier = modifier) }
 }
 
+/** Постер и нажатие могут запросить одну часть в любом порядке. Не кешируем неудачу. */
+private class PartPreview(private val service: FilmOrders, val part: FilmPart) {
+    private val mutex = Mutex()
+    var card by mutableStateOf<ContentDto?>(null)
+        private set
+
+    suspend fun load(): ContentDto? = mutex.withLock {
+        card ?: service.resolve(part)?.also { card = it }
+    }
+}
+
 @Composable
-private fun FilmActions(
+internal fun FilmActions(
     service: FilmOrders,
     suggestion: FilmSuggestion,
     fromSearch: Boolean,
@@ -70,9 +84,18 @@ private fun FilmActions(
     var missing by remember { mutableStateOf<FilmPart?>(null) }
     val scope = rememberCoroutineScope()
     val opener = remember { FocusRequester() }
-    val current = if (fromSearch) null else order?.cycle?.part(anchor)
-    val index = order?.movies?.indexOf(current) ?: -1
-    val next = order?.next(current)
+    val selected = order
+    val current = if (fromSearch) null else selected?.cycle?.part(anchor)
+    val index = selected?.movies?.indexOf(current) ?: -1
+    val target = selected?.next(current) ?: selected?.movies?.firstOrNull()?.takeIf { index < 0 }
+    val phoneDetail = LocalPhone.current && !fromSearch
+    val preview = if (phoneDetail && target != null) {
+        remember(service, target) { PartPreview(service, target) }
+    } else null
+    if (preview != null) LaunchedEffect(preview) {
+        delay(250)
+        if (pending == null && missing == null) withTimeoutOrNull(9_000) { preview.load() }
+    }
     // Киноцикл поставщика можно определить без AI. Явный запрос пользователя имеет приоритет.
     LaunchedEffect(expanded, anchor.sourceId) {
         if (!fromSearch && !expanded && order == null) {
@@ -97,7 +120,9 @@ private fun FilmActions(
 
     LaunchedEffect(pending) {
         val part = pending ?: return@LaunchedEffect
-        val found = withTimeoutOrNull(14_000) { service.resolve(part) }
+        val found = withTimeoutOrNull(14_000) {
+            if (preview != null && part == preview.part) preview.load() else service.resolve(part)
+        }
         pending = null
         if (found == null) {
             missing = part
@@ -106,9 +131,19 @@ private fun FilmActions(
             onOpen(found)
         }
     }
-    val phone = LocalPhone.current
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val selected = order
+    val position = if (selected != null && index >= 0) "${index + 1} из ${selected.movies.size}" else null
+    val nextLabel = when {
+        pending != null && !expanded -> "Ищем в каталоге…"
+        index < 0 -> "Начало серии"
+        selected?.story == true -> "Дальше по сюжету"
+        else -> "Следующая часть"
+    }
+    if (phoneDetail) {
+        PhoneFilmParts(
+            button, position, opener, openPanel, target, nextLabel, preview?.card, choose, modifier,
+        )
+    } else Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (fromSearch) {
             val title = if (selected != null) "Все части по порядку  ·  ${filmCount(selected.movies.size)}" else button
             val subtitle = selected?.let { "Сначала — ${it.movies.first().label}  ·  ${it.movies.first().year}" }
@@ -116,24 +151,13 @@ private fun FilmActions(
             FilmButton(title, subtitle, openPanel, Modifier.weight(1f).focusRequester(opener), list = true)
         } else {
             FilmButton(
-                if (selected != null && index >= 0) "$button  ·  ${index + 1} из ${selected.movies.size}" else button,
-                null, openPanel, Modifier.then(if (phone) Modifier.weight(1f) else Modifier).focusRequester(opener), list = true,
+                if (position != null) "$button  ·  $position" else button,
+                null, openPanel, Modifier.focusRequester(opener), list = true,
             )
-            if (selected != null) {
-                val target = next ?: selected.movies.firstOrNull()?.takeIf { index < 0 }
-                if (target != null) {
-                    val label = when {
-                        index < 0 -> "Начало серии"
-                        selected.story -> "Дальше по сюжету"
-                        else -> "Следующая часть"
-                    }
-                    FilmButton(
-                        if (pending != null && !expanded) "Ищем в каталоге…" else label,
-                        target.label, { choose(target) }, Modifier.weight(1f, fill = false),
-                    )
-                } else {
-                    Text("Последняя часть", style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
-                }
+            if (target != null) {
+                FilmButton(nextLabel, target.label, { choose(target) }, Modifier.weight(1f, fill = false))
+            } else if (selected != null) {
+                Text("Последняя часть", style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
             }
         }
     }
