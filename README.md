@@ -1,16 +1,16 @@
 # CityLinkTV Local
 
-Фильмы, сериалы, аниме, мультфильмы, прямой эфир и дворовые камеры Ситилинка на **Android TV и телефонах Android**. Приложение работает напрямую с сервисами провайдера. Библиотека, списки просмотра и прогресс хранятся на устройстве.
+Фильмы, сериалы, аниме, мультфильмы, прямой эфир и дворовые камеры Ситилинка на **Android TV, планшетах и телефонах Android**. Приложение работает напрямую с сервисами провайдера. Библиотека, списки просмотра и прогресс хранятся на устройстве.
 
-**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Выбор версии фильма](#выбор-версии-фильма) · [Пульт](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт) · [Телефон](#на-телефоне) · [Руководство](https://github.com/Scryptor/CityLinkPtzTv/wiki)
+**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Боковое меню](#боковое-меню-на-тв-и-планшетах) · [Выбор версии фильма](#выбор-версии-фильма) · [Пульт](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт) · [Телефон](#на-телефоне) · [Руководство](https://github.com/Scryptor/CityLinkPtzTv/wiki)
 
 [![Главная CityLinkTV Local с начатыми фильмами и продолжением по спискам](screenshots/home.jpg)](https://github.com/Scryptor/CityLinkPtzTv/wiki/CityLinkTV)
 
 ## Установка
 
-Один APK подходит для телефона и Android TV. Нужны **Android 8.0 или новее** и доступ к сервисам Ситилинка. Отдельный сервер не требуется.
+Один APK подходит для Android TV, планшета и телефона. Нужны **Android 8.0 или новее** и доступ к сервисам Ситилинка. Отдельный сервер не требуется.
 
-1. Скачайте [app-standalone-release.apk](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk) на телефон или перенесите файл на телевизор либо приставку.
+1. Скачайте [app-standalone-release.apk](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk) на телефон или планшет. Для установки на телевизор или приставку перенесите туда файл, например на флешке.
 2. Откройте APK через файловый менеджер. Если Android запросит разрешение на установку из этого источника, дайте его файловому менеджеру.
 3. Выберите **Установить** или **Обновить**. Для сохранения библиотеки и прогресса устанавливайте новый APK поверх предыдущей официальной версии.
 
@@ -19,6 +19,15 @@
 С версии 0.1.26 приложение проверяет релизы на GitHub, загружает обновление в фоне и сверяет контрольную сумму и подпись. Установку подтверждаете вы. Чтобы проверить обновления вручную, откройте **Настройки** и нажмите кнопку в строке **Версия**, даже если там написано **Версия актуальна**.
 
 [Установка через ADB, проверка SHA-256 и обновление старых версий](https://github.com/Scryptor/CityLinkPtzTv/wiki/Установка-и-обновление) · [SHA256SUMS](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/SHA256SUMS)
+
+## Боковое меню на ТВ и планшетах
+
+В [версии 0.1.41](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v0.1.41) меню раскрывается поверх каталога. Постеры остаются на месте.
+
+| [На телевизоре](docs/wiki/Пульт.md) | [На планшете](docs/wiki/CityLinkTV.md) |
+| --- | --- |
+| [![Открыт «Каталог», кнопка ОК откроет «Поиск»](screenshots/menu.jpg)](screenshots/menu.jpg) | [![Боковое меню с подписями на планшете](screenshots/menu-tablet.jpg)](screenshots/menu-tablet.jpg) |
+| Нажмите **←** у левого края сетки. Серая строка показывает, что откроется по **ОК**. Чтобы вернуться к постерам, нажмите **→**. | Коснитесь значка, чтобы открыть раздел. Чтобы увидеть подписи, коснитесь логотипа или значка текущего раздела. Касание за пределами меню свернёт его. |
 
 ## Выбор версии фильма
 
