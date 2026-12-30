@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -75,16 +75,16 @@ import tv.citylink.app.update.rememberUpdateViewModel
 
 internal data class TopItem(val route: Any, val label: String, val icon: ImageVector)
 
-private fun topItems(hasTv: Boolean) = buildList {
-    add(TopItem(Home, "Главная", Icons.Filled.Home))
-    add(TopItem(Search, "Поиск", Icons.Filled.Search))
-    add(TopItem(Catalog, "Каталог", Icons.Filled.GridView))
+internal fun topItems(hasTv: Boolean) = buildList {
+    add(TopItem(Home, "Главная", Icons.Outlined.Home))
+    add(TopItem(Search, "Поиск", Icons.Outlined.Search))
+    add(TopItem(Catalog, "Каталог", Icons.Outlined.GridView))
     if (hasTv) {
-        add(TopItem(Tv, "ТВ", Icons.Filled.Tv))
-        add(TopItem(Cameras, "Камеры", Icons.Filled.Videocam))
+        add(TopItem(Tv, "ТВ", Icons.Outlined.Tv))
+        add(TopItem(Cameras, "Камеры", Icons.Outlined.Videocam))
     }
-    add(TopItem(Library, "Моё", Icons.Filled.Bookmarks))
-    add(TopItem(Settings, "Настройки", Icons.Filled.Settings))
+    add(TopItem(Library, "Моё", Icons.Outlined.BookmarkBorder))
+    add(TopItem(Settings, "Настройки", Icons.Outlined.Settings))
 }
 
 private fun NavDestination?.isTopLevel(topItems: List<TopItem>): Boolean =
