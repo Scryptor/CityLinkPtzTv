@@ -174,14 +174,13 @@ object ProgressLogic {
         return durSec - posSec < minOf(durSec / 10, 300)
     }
 
-    /** Позиция старта, мс. Досмотренная серия начинается сначала. */
+    /** У фильма важна последняя позиция тайтла, у сериала — позиция конкретной серии. */
     fun startPosition(ep: EpisodeDto, wp: WatchProgressDto?, isFilm: Boolean = false): Long {
-        var pos = ep.positionSec
-        var dur = ep.durationSec
-        if (pos <= 0 && wp != null && wp.episodeId == ep.id) {
-            pos = wp.positionSec
-            dur = wp.durationSec
-        }
+        val progress = wp?.takeIf { isFilm || (ep.positionSec <= 0 && it.episodeId == ep.id) }
+        val pos = progress?.positionSec ?: ep.positionSec
+        val dur = progress?.durationSec ?: ep.durationSec
+        // Монтаж может различаться. Не пересчитываем по проценту и не запускаем за концом файла.
+        if (isFilm && progress != null && ep.id != progress.episodeId && ep.durationSec in 1..pos) return 0L
         // У фильма база возвращает только незавершённый прогресс, включая «Досмотрю позже».
         if (pos <= 0 || (dur > 0 && pos >= dur) || (!isFilm && isFinished(pos, dur))) return 0L
         return pos * 1000L

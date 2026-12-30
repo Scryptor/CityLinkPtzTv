@@ -58,6 +58,7 @@ internal fun PhoneDetail(
     onPlay: (EpisodeDto) -> Unit,
     onBack: () -> Unit,
     onFilm: (ContentDto) -> Unit,
+    onVersions: (() -> Unit)?,
     onStatus: () -> Unit,
     onReset: () -> Unit,
     onSkip: (SeasonDto) -> Unit,
@@ -92,13 +93,13 @@ internal fun PhoneDetail(
                         onStatus = onStatus, onRate = { rating = true },
                         onList = if (lists != null) ({ adding = true }) else null,
                         reviews = reviews, onReviews = onReviews, onAi = onAi,
-                        chooseAi = chooseAi, onMono = vm::toggleMono,
+                        chooseAi = chooseAi, onMono = vm::toggleMono, onVersions = onVersions,
                     )
                     if (step == null) FilmDetailActions(card, onFilm)
                     PhoneDescription(card.description)
                 }
             }
-            if (state.showEpisodes || !card.isFilm) {
+            if (!card.isFilm) {
                 phoneEpisodes(card, state.seasonIndex, state.playTarget, vm::selectSeason, onSkip, onPlay)
             }
         }
@@ -232,7 +233,7 @@ internal fun LazyListScope.phoneEpisodes(
                 if (episode.durationSec > 0) Text(formatTime(episode.durationSec), color = Palette.TextDim, fontSize = 12.sp)
                 if (selectedVersion) Icon(Icons.Rounded.Check, "Выбранная версия", tint = PhoneGreen)
             }
-            if (episode.positionSec > 0 && episode.durationSec > 0) ProgressLine(episode.positionSec.toFloat() / episode.durationSec)
+            if (!card.isFilm && episode.positionSec > 0 && episode.durationSec > 0) ProgressLine(episode.positionSec.toFloat() / episode.durationSec)
         }
     }
 }

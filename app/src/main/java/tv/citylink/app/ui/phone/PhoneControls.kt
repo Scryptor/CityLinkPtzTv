@@ -31,7 +31,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import tv.citylink.app.ui.theme.Palette
 
-internal val PhoneGreen = Color(0xFF78DE83)
+internal val PhoneGreen = Palette.Mint
 
 @Composable
 internal fun PhoneIcon(

@@ -35,6 +35,7 @@ class PhoneFilmActionsTest {
         anchor: FilmPart,
         order: FilmOrder?,
         phone: Boolean = true,
+        tv: Boolean = false,
         lookup: suspend (FilmPart) -> ContentDto? = { it.card() },
     ) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
@@ -54,7 +55,7 @@ class PhoneFilmActionsTest {
             CompositionLocalProvider(LocalAppContainer provides app.container, LocalPhone provides phone) {
                 CityLinkTheme {
                     FilmActions(service, FilmSuggestion(anchor.card(), order), fromSearch = false,
-                        onOpen = { opened += it.sourceId }, modifier = Modifier.width(288.dp))
+                        onOpen = { opened += it.sourceId }, modifier = Modifier.width(if (tv) 840.dp else 288.dp), tvLayout = tv)
                 }
             }
         }
@@ -105,7 +106,21 @@ class PhoneFilmActionsTest {
         ui.runOnIdle { assertEquals(listOf(next.sourceId), opened) }
     }
 
-    @Test fun tvRetainsTwoActionsAndDoesNotFetchPosters() {
+    @Test fun tvShowsPartCounterAndNextFilmSideBySide() {
+        show(first, cycle.ordered(false), phone = false, tv = true)
+        ui.mainClock.advanceTimeBy(350)
+        val left = ui.onNodeWithText("Все части").assertHasClickAction().fetchSemanticsNode().boundsInRoot
+        val right = ui.onNodeWithText("Следующая часть").assertHasClickAction().fetchSemanticsNode().boundsInRoot
+        assertTrue(left.right <= right.left)
+        assertEquals(left.height, right.height, 1f)
+        ui.onNodeWithText("1 из 2").assertIsDisplayed()
+        ui.runOnIdle { assertTrue(opened.isEmpty()) }
+        ui.onNodeWithText("Следующая часть").performClick()
+        ui.waitUntil(timeoutMillis = 4000) { opened.isNotEmpty() }
+        ui.runOnIdle { assertEquals(listOf(next.kp), resolved) }
+    }
+
+    @Test fun tabletRetainsTwoActionsAndDoesNotFetchPosters() {
         show(first, cycle.ordered(false), phone = false)
         ui.mainClock.advanceTimeBy(750)
         ui.onNodeWithText("Все части  ·  1 из 2").assertHasClickAction()

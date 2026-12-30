@@ -361,11 +361,42 @@ class DetailUiStateTest {
         assertTrue(DetailUiState(content = series(listOf(ep(1, 1, 1)), listOf(ep(2, 2, 1)))).showSeasonTabs)
     }
 
-    @Test fun episodesSectionHiddenForSingleFileFilm() {
-        val film = ContentDto(contentType = "film", seasons = listOf(SeasonDto(episodes = listOf(ep(1, 0, 0)))))
-        assertFalse(DetailUiState(content = film).showEpisodes)
-        val versions = film.copy(seasons = listOf(SeasonDto(episodes = listOf(ep(1, 0, 0), ep(2, 0, 0)))))
-        assertTrue(DetailUiState(content = versions).showEpisodes)
+    private val a = ep(32, 0, 0).copy(quality = "720p")
+    private val b = ep(17, 0, 0).copy(quality = "1080p")
+    private val film = ContentDto(contentType = "film", filesCount = 12,
+        seasons = listOf(SeasonDto(episodes = listOf(a, b))))
+
+    @Test fun actualFilesInDisplayOrderReplaceFilmTiles() {
+        val s = DetailUiState(content = film, playTarget = a)
+        assertEquals(listOf(32, 17), s.filmVersions.map { it.id })
+        assertTrue(s.askForVersion)
+        assertFalse(s.canChangeVersion)
+        assertFalse(s.showEpisodes)
+        val single = s.copy(content = film.copy(seasons = listOf(SeasonDto(episodes = listOf(a)))))
+        assertFalse(single.askForVersion || single.canChangeVersion || single.showEpisodes)
+        val empty = DetailUiState(content = film.copy(seasons = emptyList()))
+        assertFalse(empty.askForVersion || empty.canChangeVersion || empty.showEpisodes)
+    }
+
+    @Test fun onlyResumableProgressOfFilmSkipsPicker() {
+        val stored = WatchProgressDto(episodeId = b.id, positionSec = 480, durationSec = 7200)
+        val s = DetailUiState(content = film.copy(watchProgress = stored), playTarget = b)
+        assertFalse(s.askForVersion)
+        assertTrue(s.canChangeVersion)
+        assertTrue(s.copy(playTarget = a).canChangeVersion)
+        assertTrue(s.copy(content = film.copy(watchProgress = stored.copy(positionSec = 0))).askForVersion)
+        assertTrue(s.copy(content = film.copy(watchProgress = stored.copy(positionSec = 7200))).askForVersion)
+        assertTrue(s.copy(content = film, playTarget = b.copy(positionSec = 123, durationSec = 7200)).canChangeVersion)
+    }
+
+    @Test fun versionsAcrossFoldersKeepDistinctFilesAndSeriesKeepEpisodes() {
+        val multi = film.copy(seasons = listOf(SeasonDto(episodes = listOf(a)), SeasonDto(episodes = listOf(b, a))))
+        val s = DetailUiState(content = multi, playTarget = a)
+        assertEquals(listOf(a, b), s.filmVersions)
+        val serial = s.copy(content = series(listOf(a, b)))
+        assertTrue(serial.showEpisodes)
+        assertFalse(serial.askForVersion || serial.canChangeVersion)
+        assertTrue(serial.filmVersions.isEmpty())
     }
 
     @Test fun formatTime() {

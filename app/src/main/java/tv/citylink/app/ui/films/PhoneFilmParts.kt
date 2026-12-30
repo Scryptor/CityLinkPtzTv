@@ -70,14 +70,7 @@ internal fun PhoneFilmParts(
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { choose(target) }
                 .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Palette.Surface),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Movie, null, tint = PhoneGreen)
-                    if (preview != null && preview.imageHash.isNotBlank()) {
-                        val url = LocalAppContainer.current.thumbUrl(preview.sourceSite, preview.imageHash)
-                        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
+                PartPoster(preview)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(nextLabel, color = Palette.TextDim, fontSize = 13.sp, lineHeight = 17.sp)
                     Text(target.title, color = Palette.Text, fontWeight = FontWeight.SemiBold,
@@ -85,6 +78,18 @@ internal fun PhoneFilmParts(
                 }
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(21.dp), tint = Palette.Text)
             }
+        }
+    }
+}
+
+@Composable
+internal fun PartPoster(preview: ContentDto?) {
+    Box(Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Palette.Surface),
+        contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Movie, null, tint = Palette.Mint)
+        if (preview != null && preview.imageHash.isNotBlank()) {
+            val url = LocalAppContainer.current.thumbUrl(preview.sourceSite, preview.imageHash)
+            AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }

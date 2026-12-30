@@ -30,7 +30,7 @@ import tv.citylink.app.ui.theme.Palette
 import tv.citylink.app.ui.phone.LocalPhone
 
 @Composable
-internal fun FilmDetailActions(film: ContentDto, onOpen: (ContentDto) -> Unit) {
+internal fun FilmDetailActions(film: ContentDto, onOpen: (ContentDto) -> Unit, tvLayout: Boolean = false) {
     if (!film.isFilm || film.sourceSite != "video" || film.sourceId <= 0) return
     val service = LocalAppContainer.current.backend.filmOrders ?: return
     var suggestion by remember(film.sourceId) { mutableStateOf<FilmSuggestion?>(null) }
@@ -38,8 +38,8 @@ internal fun FilmDetailActions(film: ContentDto, onOpen: (ContentDto) -> Unit) {
         suggestion = FilmSuggestion(film, service.find(film))
     }
     suggestion?.let {
-        val modifier = if (LocalPhone.current) Modifier else Modifier.padding(top = 12.dp)
-        FilmActions(service, it, fromSearch = false, onOpen = onOpen, modifier = modifier)
+        val modifier = if (LocalPhone.current) Modifier else Modifier.padding(top = if (tvLayout) 20.dp else 12.dp)
+        FilmActions(service, it, fromSearch = false, onOpen = onOpen, modifier = modifier, tvLayout = tvLayout)
     }
 }
 
@@ -74,6 +74,7 @@ internal fun FilmActions(
     fromSearch: Boolean,
     onOpen: (ContentDto) -> Unit,
     modifier: Modifier,
+    tvLayout: Boolean = false,
 ) = key(suggestion.anchor.sourceId) {
     val container = LocalAppContainer.current
     val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -89,7 +90,7 @@ internal fun FilmActions(
     val index = selected?.movies?.indexOf(current) ?: -1
     val target = selected?.next(current) ?: selected?.movies?.firstOrNull()?.takeIf { index < 0 }
     val phoneDetail = LocalPhone.current && !fromSearch
-    val preview = if (phoneDetail && target != null) {
+    val preview = if ((phoneDetail || tvLayout) && target != null) {
         remember(service, target) { PartPreview(service, target) }
     } else null
     if (preview != null) LaunchedEffect(preview) {
@@ -138,7 +139,9 @@ internal fun FilmActions(
         selected?.story == true -> "Дальше по сюжету"
         else -> "Следующая часть"
     }
-    if (phoneDetail) {
+    if (tvLayout) {
+        TvFilmParts(button, position, opener, openPanel, target, nextLabel, preview?.card, choose, modifier)
+    } else if (phoneDetail) {
         PhoneFilmParts(
             button, position, opener, openPanel, target, nextLabel, preview?.card, choose, modifier,
         )

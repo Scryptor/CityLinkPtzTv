@@ -44,7 +44,7 @@ data class DetailUiState(
         get() {
             val target = playTarget ?: return null
             val card = content ?: return null
-            return card.watchProgress?.takeIf { it.episodeId == target.id }
+            return card.watchProgress?.takeIf { card.isFilm || it.episodeId == target.id }
                 ?: card.seasons.getOrNull(seasonIndex)?.latestProgress?.takeIf { it.episodeId == target.id }
                 ?: target.takeIf { it.positionSec > 0 }?.let {
                     WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec,
@@ -52,8 +52,20 @@ data class DetailUiState(
                 }
         }
 
-    /** Фильм из одного файла — без списка; несколько файлов фильма — «версии». */
-    val showEpisodes: Boolean get() = (content?.seasons?.sumOf { it.episodes.size } ?: 0) > 1
+    val showEpisodes: Boolean get() = content != null && !content.isFilm && content.seasons.sumOf { it.episodes.size } > 1
+
+    /** Порядок файлов из карточки совпадает с выбором в плеере. Счётчик каталога может устареть. */
+    val filmVersions = if (content?.isFilm == true) {
+        content.seasons.flatMap { it.episodes }.distinctBy { it.id }
+    } else emptyList()
+
+    val filmResumeSec = if (content?.isFilm == true && playTarget != null) {
+        (ProgressLogic.startPosition(playTarget, content.watchProgress, isFilm = true) / 1000).toInt()
+    } else 0
+
+    val canChangeVersion: Boolean get() = filmVersions.size > 1 && filmResumeSec > 0
+
+    val askForVersion: Boolean get() = filmVersions.size > 1 && playTarget != null && !canChangeVersion
 }
 
 /** 754 → "12:34", 3723 → "1:02:03". */
@@ -142,7 +154,7 @@ class DetailViewModel(
         val step = _state.value.step
         val c = if (step == null) card else step.scope(card) ?: return toast("Выбранный сезон недоступен")
         _state.update { s ->
-            val previous = if (resetSeason) null else s.content?.seasons?.getOrNull(s.seasonIndex)
+            val previous = if (resetSeason || c.isFilm) null else s.content?.seasons?.getOrNull(s.seasonIndex)
             val selected = previous?.let { old ->
                 c.seasons.indexOfFirst { it.seasonNum == old.seasonNum && it.folderIndex == old.folderIndex }
                     .takeIf { it >= 0 }

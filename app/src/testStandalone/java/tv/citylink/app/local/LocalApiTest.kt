@@ -18,6 +18,8 @@ import org.junit.Test
 import retrofit2.HttpException
 import tv.citylink.app.data.Result
 import tv.citylink.app.data.WatchRepository
+import tv.citylink.app.domain.EpisodeLogic
+import tv.citylink.app.domain.ProgressLogic
 import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.GenreDto
@@ -150,6 +152,25 @@ class LocalApiTest {
         val c = resolved()
         watch(c, 0, pos = 100, dur = 240) // порог min(24, 300) = 24 с; осталось 140
         assertFalse(episodes(api.content(c.id))[0].watched)
+    }
+
+    @Test fun `recent position wins across film versions without changing the individual history`() = runBlocking {
+        serveSeries()
+        val film = api.resolve(card().copy(sourceSite = "video"))
+        val (first, second) = episodes(film)
+        val repo = WatchRepository(api)
+        repo.saveProgress(film.id, first.id, 740, 7200, filmCompleted = false)
+        env.wall += 1000
+        repo.saveProgress(film.id, second.id, 180, 7050, filmCompleted = false)
+        val reloaded = api.content(film.id)
+        assertEquals(second.id, EpisodeLogic.firstToPlay(reloaded)?.id)
+        assertEquals(740, episodes(reloaded).first().positionSec)
+        for (file in episodes(reloaded)) {
+            assertEquals(180_000L, ProgressLogic.startPosition(file, reloaded.watchProgress, isFilm = true))
+        }
+        api.dismissContinue(film.id)
+        val reset = api.content(film.id)
+        assertTrue(episodes(reset).all { ProgressLogic.startPosition(it, reset.watchProgress, isFilm = true) == 0L })
     }
 
     @Test fun `film stays resumable inside the old threshold until completion is confirmed`() = runBlocking {

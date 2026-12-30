@@ -17,6 +17,7 @@ object Palette {
     val CardFocused = Color(0xFF2E2E37)
     val Text = Color(0xFFF0F0F0)
     val TextDim = Color(0xFFA0A0AA)
+    val Mint = Color(0xFF78DE83)
     val Accent = Color(0xFF4CAF50)
     val AccentDim = Color(0xFF2E7D32)
     val Purple = Color(0xFF9C6ADE)

@@ -29,6 +29,7 @@ import tv.citylink.app.data.api.dto.ProgressRequest
 import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.StreamResponse
+import tv.citylink.app.data.api.dto.WatchProgressDto
 import tv.citylink.app.player.EngineError
 import tv.citylink.app.player.EngineListener
 import tv.citylink.app.player.EpisodeVoiceState
@@ -95,6 +96,62 @@ class PlayerViewModelTest {
         )
         runCurrent()
         return vm
+    }
+
+    @Test fun missingFilmVersionNeverSubstitutesAnotherFile() = runTest(main.dispatcher) {
+        val vm = vm(8, 999)
+        assertTrue(engine.loads.isEmpty())
+        assertTrue(vm.state.value.error != null)
+    }
+
+    @Test fun manualVersionUsesLatestTimeEvenIfThisFileHasAnOlderPosition() = runTest(main.dispatcher) {
+        api.onContent = { FILM.copy(
+            watchProgress = WatchProgressDto(episodeId = 5, positionSec = 101, durationSec = 3600),
+            seasons = listOf(SeasonDto(id = 200, episodes = listOf(ep(5, 0, 0), ep(6, 0, 0, pos = 25, dur = 3600)))),
+        ) }
+        vm(8, 6)
+        assertEquals("http://s1/hls/6/index.m3u8" to 101_000L, engine.loads.single())
+    }
+
+    @Test fun phoneSwitchesFilmVersionsAtLivePositionEvenAfterRewind() = runTest(main.dispatcher) {
+        api.onContent = { FILM.copy(
+            watchProgress = WatchProgressDto(episodeId = 5, positionSec = 300, durationSec = 3600),
+            seasons = listOf(SeasonDto(episodes = listOf(ep(5, 0, 0), ep(6, 0, 0, pos = 25, dur = 3500)))),
+        ) }
+        val vm = vm(8, 5)
+        engine.positionMs = 321_456L
+        vm.onInlineEpisode(6)
+        runCurrent()
+        assertEquals("http://s1/hls/6/index.m3u8" to 321_456L, engine.loads.last())
+        engine.positionMs = 90_010L
+        vm.onInlineEpisode(5)
+        runCurrent()
+        assertEquals("http://s1/hls/5/index.m3u8" to 90_010L, engine.loads.last())
+        engine.positionMs = 0L
+        vm.onInlineEpisode(6)
+        runCurrent()
+        assertEquals(0L, engine.loads.last().second)
+    }
+
+    @Test fun shorterVersionDoesNotFinishFilmWhenTheStreamIsLoaded() = runTest(main.dispatcher) {
+        api.onContent = { FILM.copy(
+            watchProgress = WatchProgressDto(episodeId = 5, positionSec = 3000, durationSec = 3600),
+            seasons = listOf(SeasonDto(episodes = listOf(ep(5, 0, 0), ep(6, 0, 0)))),
+        ) }
+        val vm = vm(8, 6)
+        assertEquals(3_000_000L, engine.positionMs)
+        // Длительность второй версии стала известна только при подготовке потока.
+        engine.durationMs = 2_900_000L
+        engine.positionMs = engine.durationMs
+        engine.listener.onEnded()
+        runCurrent()
+        assertFalse(vm.state.value.exit)
+        assertEquals(0L, engine.positionMs)
+        assertTrue(engine.isPlaying)
+        engine.positionMs = engine.durationMs
+        engine.listener.onEnded()
+        runCurrent()
+        assertTrue(vm.state.value.exit)
     }
 
     @Test fun missingEpisodeFromTheListDoesNotStartADifferentOne() = runTest(main.dispatcher) {

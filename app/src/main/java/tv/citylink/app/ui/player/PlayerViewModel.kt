@@ -139,6 +139,8 @@ class PlayerViewModel(
     private var loading = false
     private var loadJob: Job? = null
     private var engineEpisodeId: Int? = null
+    // До подготовки HLS длительность другой версии часто неизвестна.
+    private var transferredFilmStartMs = 0L
     private val isCurrentEpisodeLoaded: Boolean
         get() = engineEpisodeId != null && engineEpisodeId == episode?.id
     private val voiceOwner = Any()
@@ -170,6 +172,7 @@ class PlayerViewModel(
             }
             override fun onPlayingChanged(playing: Boolean) {
                 if (!isCurrentEpisodeLoaded) return
+                if (playing) checkTransferredStart()
                 if (playing && (!phoneVisible.value || _state.value.filmExit != null)) {
                     engine.pause()
                     return
@@ -184,7 +187,8 @@ class PlayerViewModel(
                 else viewModelScope.launch { snapshot(false); saver.flush() }
             }
             override fun onEnded() {
-                if (isCurrentEpisodeLoaded && _state.value.filmExit == null && !leaving) handleEnded()
+                if (!isCurrentEpisodeLoaded || _state.value.filmExit != null || leaving) return
+                if (checkTransferredStart()) engine.play() else handleEnded()
             }
             override fun onError(error: EngineError) {
                 if (isCurrentEpisodeLoaded) handleError(error)
@@ -216,6 +220,9 @@ class PlayerViewModel(
                 if (listEntryId > 0 && startEpisodeId > 0 && selected == null) {
                     return fail("Выбранное видео больше недоступно. Откройте список ещё раз.")
                 }
+                if (card.isFilm && startEpisodeId > 0 && selected == null) {
+                    return fail("Выбранная версия больше недоступна. Обновите карточку фильма.")
+                }
                 val ep = selected ?: EpisodeLogic.firstToPlay(card) ?: return fail("Нет видео")
                 content = card
                 if (step != null) lists?.start(listEntryId)
@@ -235,9 +242,20 @@ class PlayerViewModel(
         checkSkip()
     }
 
+    /** Если сохранённая секунда оказалась за концом другого монтажа, начинаем его с начала. */
+    private fun checkTransferredStart(): Boolean {
+        val start = transferredFilmStartMs
+        if (start <= 0 || engine.durationMs <= 0) return false
+        transferredFilmStartMs = 0
+        if (start < engine.durationMs) return false
+        engine.seekTo(0)
+        return true
+    }
+
     private fun snapshot(playing: Boolean) {
         val ep = episode ?: return
         if (!isCurrentEpisodeLoaded || _state.value.filmExit != null) return
+        if (checkTransferredStart() || transferredFilmStartMs > 0) return
         if (engine.positionMs > 0) sessionPositions[ep.id] = engine.positionMs to engine.durationMs
         recordPosition(ep.id, engine.positionMs, engine.durationMs, playing)
     }
@@ -312,6 +330,9 @@ class PlayerViewModel(
         seek.cancel()
         touchSeeking = false
         _state.update { it.copy(seekTarget = null, playing = false) }
+        // Смена озвучки в открытом плеере учитывает и перемотку после последнего сохранения.
+        val switchingFile = c.isFilm && isCurrentEpisodeLoaded && episode?.id != ep.id
+        val currentTime = if (switchingFile) engine.positionMs else null
         if (episode != null && !loading) snapshot(false)
         loadJob?.cancel()
         loading = true
@@ -350,9 +371,13 @@ class PlayerViewModel(
                     }
                     usingFallback = primary == proxyUrl
                     if (!phoneVisible.value) phoneVisible.first { it }
+                    val start = startOverride ?: currentTime ?: startFor(ep, resume, c)
+                    val transferred = switchingFile || (c.isFilm && c.watchProgress?.let { it.episodeId != ep.id } == true)
+                    val position = if (transferred && ep.durationSec * 1000L in 1L..start) 0L else start
+                    transferredFilmStartMs = if (transferred) position else 0L
                     engineEpisodeId = ep.id
                     loading = false
-                    engine.load(primary, startOverride ?: startFor(ep, resume, c))
+                    engine.load(primary, position)
                 }
                 is Result.Err -> {
                     loading = false
@@ -368,7 +393,7 @@ class PlayerViewModel(
             if (film) return if (ProgressLogic.filmProgress(pos, dur, settings.value) == FilmProgress.FINISHED) 0L else pos
             return if (ProgressLogic.isFinished((pos / 1000).toInt(), (dur / 1000).toInt())) 0L else pos
         }
-        return if (resume) ProgressLogic.startPosition(ep, c.watchProgress, film) else 0L
+        return if (resume) ProgressLogic.startPosition(ep, c.watchProgress, c.isFilm) else 0L
     }
 
     private fun buttonsFor(c: ContentDto): List<PlayerButton> =
@@ -467,6 +492,7 @@ class PlayerViewModel(
     // ---------- перемотка, контролы ----------
 
     private fun commitSeek(ms: Long) {
+        transferredFilmStartMs = 0
         engine.seekTo(ms)
         _state.update { it.copy(positionMs = ms, seekTarget = null) }
         val ep = episode ?: return

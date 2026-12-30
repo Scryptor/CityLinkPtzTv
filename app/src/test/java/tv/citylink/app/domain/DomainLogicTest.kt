@@ -79,6 +79,15 @@ class ProgressLogicTest {
         assertEquals(300_000L, ProgressLogic.startPosition(ep(1, 0, 0), wp))
         assertEquals(0L, ProgressLogic.startPosition(ep(2, 0, 0), wp))
     }
+
+    @Test fun filmSharesSecondsWithoutRescalingOrCrossingTheEndOfAShorterCut() {
+        val latest = WatchProgressDto(episodeId = 1, positionSec = 300, durationSec = 1800)
+        val other = ep(2, 0, 0, pos = 890, dur = 1000)
+        assertEquals(300_000L, ProgressLogic.startPosition(other, latest, isFilm = true))
+        assertEquals(890_000L, ProgressLogic.startPosition(other, latest))
+        assertEquals(0L, ProgressLogic.startPosition(other.copy(durationSec = 300), latest, isFilm = true))
+        assertEquals(0L, ProgressLogic.startPosition(other, latest.copy(positionSec = 0), isFilm = true))
+    }
 }
 
 class SkipLogicTest {

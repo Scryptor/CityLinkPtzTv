@@ -41,14 +41,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -79,6 +84,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.citylink.app.AppContainer
 import tv.citylink.app.data.AiModel
+import tv.citylink.app.data.WatchStep
 import tv.citylink.app.ui.settings.AiModelPicker
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
@@ -98,6 +104,7 @@ import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.films.FilmDetailActions
 import tv.citylink.app.ui.lists.AddToListButton
+import tv.citylink.app.ui.lists.AddToListDialog
 import tv.citylink.app.ui.nav.CardFadeMillis
 import tv.citylink.app.ui.nav.Catalog
 import tv.citylink.app.ui.nav.openDetail
@@ -133,18 +140,6 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
 
     // Открываем плеер только по явному «Смотреть». При возврате с него остаёмся на карточке.
     var playRequested by rememberSaveable { mutableStateOf(route.playFilmKp > 0 || route.playListItem) }
-    LaunchedEffect(state.loading, state.content?.id, playRequested) {
-        val item = state.content ?: return@LaunchedEffect
-        if (state.loading || !playRequested) return@LaunchedEffect
-        entry.lifecycle.withResumed {
-            playRequested = false
-            val match = if (route.playListItem) state.step?.current?.id == route.listEntryId
-                else item.isFilm && item.ratingKpId.toIntOrNull() == route.playFilmKp
-            if (nav.currentBackStackEntry == entry && match) {
-                state.playTarget?.let { nav.navigate(Player(item.id, it.id, route.listEntryId)) }
-            }
-        }
-    }
     val tv = isTelevision()
     var visible by rememberSaveable {
         mutableStateOf(!tv || nav.previousBackStackEntry?.destination?.hasRoute<Catalog>() != true)
@@ -167,12 +162,24 @@ fun DetailScreen(nav: NavHostController, entry: NavBackStackEntry) {
             c == null && LocalPhone.current -> PhoneDetailLoading(state.error, { nav.popBackStack() }, vm::retry)
             state.error != null && c == null -> ErrorState(state.error!!, onRetry = vm::retry)
             c == null -> if (visible) DetailSkeleton()
-            else -> DetailContent(
-                state, c, vm,
-                onPlay = { ep -> nav.navigate(Player(c.id, ep.id, route.listEntryId)) },
-                onBack = { nav.popBackStack() },
-                onFilm = { nav.openDetail(it, container) },
-            )
+            else -> WithFilmVersionPicker(state, onStart = { ep ->
+                if (nav.currentBackStackEntry == entry) nav.navigate(Player(c.id, ep.id, route.listEntryId))
+            }) { play, changeVersion ->
+                LaunchedEffect(state.loading, c.id, playRequested) {
+                    if (state.loading || !playRequested) return@LaunchedEffect
+                    entry.lifecycle.withResumed {
+                        playRequested = false
+                        val match = if (route.playListItem) state.step?.current?.id == route.listEntryId
+                            else c.isFilm && c.ratingKpId.toIntOrNull() == route.playFilmKp
+                        if (nav.currentBackStackEntry == entry && match) state.playTarget?.let(play)
+                    }
+                }
+                DetailContent(
+                    state, c, vm, onPlay = play, onVersions = changeVersion,
+                    onBack = { nav.popBackStack() },
+                    onFilm = { nav.openDetail(it, container) },
+                )
+            }
         }
         state.message?.let { msg ->
             LaunchedEffect(msg) { delay(2500); vm.clearMessage() }
@@ -201,7 +208,7 @@ private fun DetailSkeleton() {
 
 /** Цвет, постер и градиенты кешируются вместе, пока анимируется остальная карточка. */
 @Composable
-private fun DetailBackdrop(poster: String?) {
+private fun DetailBackdrop(poster: String?, tvFilm: Boolean) {
     if (poster == null) {
         Box(Modifier.fillMaxSize().background(Palette.Bg))
         return
@@ -213,11 +220,18 @@ private fun DetailBackdrop(poster: String?) {
     ) {
         AsyncImage(
             model = poster, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(), alpha = 0.28f,
+            modifier = if (tvFilm) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.56f)
+                else Modifier.fillMaxSize(),
+            alignment = if (tvFilm) BiasAlignment(0f, -.8f) else Alignment.Center,
+            alpha = if (tvFilm) .50f else .28f,
+            colorFilter = if (tvFilm) ColorFilter.tint(Color(0xFF8CD7B3), BlendMode.Modulate) else null,
         )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-            0f to Palette.Bg, 0.7f to Palette.Bg.copy(alpha = 0.75f), 1f to Palette.Bg.copy(alpha = 0.4f),
-        )))
+        val shade = if (tvFilm) Brush.horizontalGradient(
+            .46f to Palette.Bg, .67f to Palette.Bg.copy(.75f), 1f to Palette.Bg.copy(.30f),
+        ) else Brush.horizontalGradient(
+            0f to Palette.Bg, .7f to Palette.Bg.copy(.75f), 1f to Palette.Bg.copy(.4f),
+        )
+        Box(Modifier.fillMaxSize().background(shade))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Palette.Bg)))
     }
 }
@@ -228,6 +242,7 @@ private fun DetailContent(
     c: ContentDto,
     vm: DetailViewModel,
     onPlay: (EpisodeDto) -> Unit,
+    onVersions: (() -> Unit)?,
     onBack: () -> Unit,
     onFilm: (ContentDto) -> Unit,
 ) {
@@ -252,11 +267,12 @@ private fun DetailContent(
     val playFocus = remember { FocusRequester() }
     var initialFocusDone by remember { mutableStateOf(false) }
 
-    DetailBackdrop(container.imageUrl(c.sourceSite, c.imageHash))
+    val tvFilm = c.isFilm && !tablet
+    DetailBackdrop(container.imageUrl(c.sourceSite, c.imageHash), tvFilm)
 
     val phone = LocalPhone.current
     if (phone) {
-        PhoneDetail(state, c, vm, onPlay, onBack, onFilm,
+        PhoneDetail(state, c, vm, onPlay, onBack, onFilm, onVersions,
             onStatus = { statusMenu = true }, onReset = { confirmReset = true },
             onSkip = { skipEditor = it },
             reviews = reviews, onReviews = { showReviews = true },
@@ -268,7 +284,7 @@ private fun DetailContent(
         // Вертикальных блоков максимум пять. Ленивыми остаются только длинные ряды.
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(top = if (tablet) 14.dp else 40.dp, bottom = 60.dp),
+                .padding(top = if (tablet) 14.dp else if (tvFilm) 32.dp else 40.dp, bottom = 60.dp),
         ) {
             if (tablet) {
                 ActionButton(
@@ -277,8 +293,8 @@ private fun DetailContent(
                 )
             }
             Hero(
-                state, c, playFocus,
-                onPlay = { state.playTarget?.let(onPlay) },
+                state, c, playFocus, tvFilm,
+                onPlay = { state.playTarget?.let(onPlay) }, onVersions = onVersions,
                 onReviews = if (reviews != null) ({ showReviews = true }) else null,
                 reviewCount = reviews?.count,
                 likes = reviews?.likes,
@@ -293,6 +309,13 @@ private fun DetailContent(
                 onReset = { confirmReset = true },
                 onRefresh = vm::refresh,
             )
+            if (tvFilm) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Insets.Horizontal)) {
+                    TvFilmProgress(state, onVersions) { confirmReset = true }
+                    if (state.step == null) FilmDetailActions(c, onFilm, tvLayout = true)
+                    else ListStepInfo(state.step)
+                }
+            }
             if (state.showEpisodes) {
                 if (state.showSeasonTabs) {
                     PivotScroll(Insets.Horizontal) {
@@ -367,7 +390,9 @@ private fun Hero(
     state: DetailUiState,
     c: ContentDto,
     playFocus: FocusRequester,
+    tvFilm: Boolean,
     onPlay: () -> Unit,
+    onVersions: (() -> Unit)?,
     onReviews: (() -> Unit)?,
     reviewCount: Int?,
     likes: Int?,
@@ -385,9 +410,15 @@ private fun Hero(
     val container = LocalAppContainer.current
     var expanded by remember { mutableStateOf(false) }
     val compact = c.isFilm && maxWidth < 1100.dp
-    val poster = if (compact) maxWidth * 0.20f else 240.dp
+    val poster = when {
+        tvFilm -> (maxWidth * .22f).coerceAtMost(300.dp)
+        compact -> maxWidth * .20f
+        else -> 240.dp
+    }
     Row(Modifier.padding(horizontal = Insets.Horizontal)) {
-        Box(Modifier.width(poster).height(poster * 1.5f).background(Palette.Card, RoundedCornerShape(12.dp))) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(Modifier.width(poster).height(poster * 1.5f)
+            .then(if (tvFilm) Modifier.clip(shape) else Modifier).background(Palette.Card, shape)) {
             container.imageUrl(c.sourceSite, c.imageHash)?.let {
                 AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
@@ -399,15 +430,26 @@ private fun Hero(
                 Text("${step.name}  ·  ${step.number} из ${step.total}$season", color = Palette.Accent,
                     style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(c.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall, color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (c.originalTitle.isNotEmpty() && c.originalTitle != c.title) {
-                Text(c.originalTitle, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = Palette.TextDim, maxLines = 1)
+            val original = c.originalTitle.takeIf { it.isNotEmpty() && it != c.title }
+            if (tvFilm) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(c.title, style = MaterialTheme.typography.displaySmall, fontSize = if (compact) 34.sp else 39.sp,
+                        color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (original != null) Text(original, Modifier.align(Alignment.CenterVertically),
+                        style = MaterialTheme.typography.titleLarge, fontSize = 23.sp, color = Palette.TextDim,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(c.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                    color = Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (original != null) Text(original, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    color = Palette.TextDim, maxLines = 1)
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (c.ratingKp > 0) Badge("КП ${"%.1f".format(java.util.Locale.US, c.ratingKp)}", Palette.AccentDim)
                 if (c.ratingImdb > 0) Badge("IMDb ${"%.1f".format(java.util.Locale.US, c.ratingImdb)}", Color(0xFF8D6E00))
-                c.libraryRating?.let { Badge("★$it", Palette.Purple) }
+                if (!tvFilm) c.libraryRating?.let { Badge("★$it", Palette.Purple) }
                 val meta = buildList {
                     if (c.year > 0) add(c.year.toString())
                     when { c.has1080 -> add("1080p"); c.has720 -> add("720p") }
@@ -419,14 +461,16 @@ private fun Hero(
             }
             if (c.genres.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(c.genres.joinToString(", ") { it.title }, style = MaterialTheme.typography.titleMedium, color = Palette.Accent)
+                Text(c.genres.joinToString(", ") { it.title }, style = MaterialTheme.typography.titleMedium,
+                    color = if (tvFilm) Palette.Mint else Palette.Accent, maxLines = if (tvFilm) 2 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis)
             }
             if (c.description.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (tvFilm) 4.dp else 12.dp))
                 Surface(
                     onClick = { expanded = !expanded },
                     modifier = Modifier
-                        .focusProperties { down = if (onReviews != null) reviewsFocus else playFocus }
+                        .focusProperties { down = if (!tvFilm && onReviews != null) reviewsFocus else playFocus }
                         .onTouchClick({ expanded = !expanded }),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color(0x22FFFFFF)),
@@ -436,9 +480,22 @@ private fun Hero(
                     Text(
                         c.description, style = MaterialTheme.typography.bodyLarge, color = Palette.Text.copy(alpha = 0.9f),
                         maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = if (tvFilm) Modifier.padding(vertical = 6.dp) else Modifier.padding(8.dp),
                     )
                 }
+            }
+
+            if (tvFilm) {
+                Spacer(Modifier.height(20.dp))
+                val lists = container.backend.watchLists
+                var adding by remember(c.id) { mutableStateOf(false) }
+                TvFilmActions(
+                    state, playFocus, reviewsFocus, aiFocus, onPlay, onStatus,
+                    onList = if (lists != null) ({ adding = true }) else null,
+                    onRating, reviewCount, onReviews, onAi, chooseAi, onMono, onRefresh,
+                )
+                if (adding && lists != null) AddToListDialog(lists, c, null) { adding = false }
+                return@Column
             }
 
             state.playProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let { wp ->
@@ -462,6 +519,7 @@ private fun Hero(
                     label = "▶  ${state.playLabel}", onClick = onPlay, color = Palette.Accent,
                     modifier = Modifier.focusRequester(playFocus),
                 )
+                if (onVersions != null) ActionButton("Выбрать версию", onClick = onVersions)
                 if (onReviews != null || onAi != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (onReviews != null) ReviewsButton(reviewCount, onReviews, Modifier.focusRequester(reviewsFocus))
@@ -479,17 +537,7 @@ private fun Hero(
                 } else ActionButton("⟳", onClick = onRefresh)
             }
             if (state.step == null) FilmDetailActions(c, onFilm)
-            else {
-                val step = state.step
-                Spacer(Modifier.height(10.dp))
-                if (step.current.item.note.isNotBlank()) {
-                    Text(step.current.item.note, style = MaterialTheme.typography.bodyLarge, color = Palette.Gold)
-                }
-                step.next?.let { next ->
-                    Text("Далее по списку — ${next.item.label}", color = Palette.TextDim,
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            else ListStepInfo(state.step)
             Spacer(Modifier.height(14.dp))
             FlowRow(
                 Modifier.focusRestorer(),
@@ -509,6 +557,18 @@ private fun Hero(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ListStepInfo(step: WatchStep) {
+    Spacer(Modifier.height(10.dp))
+    if (step.current.item.note.isNotBlank()) {
+        Text(step.current.item.note, style = MaterialTheme.typography.bodyLarge, color = Palette.Gold)
+    }
+    step.next?.let { next ->
+        Text("Далее по списку — ${next.item.label}", color = Palette.TextDim,
+            style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

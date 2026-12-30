@@ -30,6 +30,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import tv.citylink.app.data.ReviewState
 import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.ui.phone.PhoneButton
 import tv.citylink.app.ui.phone.PhoneGreen
 import tv.citylink.app.ui.theme.Palette
 
@@ -56,6 +57,7 @@ internal fun PhoneDetailActions(
     onAi: (() -> Unit)?,
     chooseAi: () -> Unit,
     onMono: () -> Unit,
+    onVersions: (() -> Unit)? = null,
 ) {
     val card = state.content ?: return
     val status = STATUS_LABELS[card.libraryStatus]?.substringAfter(' ')
@@ -72,6 +74,7 @@ internal fun PhoneDetailActions(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PlayRow(state, onPlay, onReset)
+        if (onVersions != null) PhoneButton("Выбрать версию", Modifier.fillMaxWidth(), Icons.Rounded.VideoLibrary, onClick = onVersions)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // Размер выбираем для всей сетки, чтобы смена статуса не меняла высоту ряда.
             val width = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -167,7 +170,7 @@ private fun ActionTile(action: DetailAction, labelSize: TextUnit, modifier: Modi
 }
 
 @Composable
-private fun MonoSwitch(enabled: Boolean) {
+internal fun MonoSwitch(enabled: Boolean) {
     Box(Modifier.size(32.dp, 18.dp).background(if (enabled) PhoneGreen else Palette.TextDim.copy(.46f), CircleShape)
         .padding(2.dp), contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.size(14.dp).background(if (enabled) Palette.Bg else Palette.Text, CircleShape))
