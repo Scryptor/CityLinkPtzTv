@@ -80,6 +80,13 @@ private class JdbcStatement(private val ps: PreparedStatement) : SQLiteStatement
     }
 }
 
+/** Тесты старых версий сначала открывают чистую БД с текущей схемой. */
+internal fun Tx.removeV6EpisodeColumns() {
+    exec("ALTER TABLE episodes DROP COLUMN source_title")
+    exec("ALTER TABLE episodes DROP COLUMN folder_index")
+    exec("ALTER TABLE episodes DROP COLUMN folder_title")
+}
+
 fun fixture(name: String): String =
     requireNotNull(JdbcDriver::class.java.getResourceAsStream("/karelia/$name")) { "fixture $name" }
         .bufferedReader().readText()

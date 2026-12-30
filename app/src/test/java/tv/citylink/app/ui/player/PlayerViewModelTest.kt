@@ -173,6 +173,50 @@ class PlayerViewModelTest {
         assertTrue(vm.state.value.exit)
     }
 
+    @Test fun labelsNeverReorderProloguesOrReplaceSourceFilenames() = runTest(main.dispatcher) {
+        val prologue = ep(10, 4, 0).copy(title = "с000.s04e00.mkv", sourceTitle = "Безобразная невеста")
+        val first = ep(11, 4, 1).copy(title = "с001.S04E01.mkv", sourceTitle = "Альфа")
+        val bonus = ep(12, 0, 0).copy(title = "Jim Parsons On CBS Early Show.avi")
+        api.onContent = { SERIES.copy(seasons = listOf(
+            SeasonDto(id = 100, seasonNum = 0, title = "За кадром", episodes = listOf(bonus)),
+            SeasonDto(id = 104, seasonNum = 4, episodes = listOf(first, prologue)),
+        )) }
+        val vm = vm(episodeId = 0)
+        assertEquals("S4E0 — Безобразная невеста", vm.state.value.subtitle)
+        assertEquals(prologue.title, voice.playback?.current?.filename)
+        assertEquals("Безобразная невеста", voice.playback?.current?.title)
+        assertEquals(11, voice.playback?.next?.id)
+        vm.next()
+        runCurrent()
+        assertEquals("S4E1 — Альфа", vm.state.value.subtitle)
+        assertNull(voice.playback?.next)
+        vm.playEpisode(bonus, true)
+        runCurrent()
+        assertEquals("Jim Parsons On CBS Early Show", vm.state.value.subtitle)
+        assertTrue(voice.playback!!.current.special)
+    }
+
+    @Test fun portraitSwitchUsesExistingEngineAndResumesExactEpisode() = runTest(main.dispatcher) {
+        val second = SeasonDto(id = 102, seasonNum = 2, episodes = listOf(ep(4, 2, 0, pos = 75, dur = 1500)))
+        api.onContent = { SERIES.copy(seasons = SERIES.seasons + second) }
+        val vm = vm()
+        assertEquals(1, vm.state.value.currentVideo?.episode?.id)
+        assertEquals(2, vm.state.value.currentVideo?.card?.seasons?.size)
+        vm.onInlineEpisode(1)
+        vm.onInlineEpisode(202)
+        runCurrent()
+        assertEquals(1, engine.loads.size)
+        vm.onInlineEpisode(4)
+        runCurrent()
+        assertEquals(4, vm.state.value.currentVideo?.episode?.id)
+        assertEquals("http://s1/hls/4/index.m3u8" to 75_000L, engine.loads.last())
+        vm.onMarkTap()
+        vm.onInlineEpisode(2)
+        runCurrent()
+        assertEquals(2, engine.loads.size)
+        assertEquals(4, voice.playback?.current?.id)
+    }
+
     @Test fun startsFromSavedPositionWithDirectUrl() = runTest(main.dispatcher) {
         val vm = vm()
         assertEquals("http://s1/hls/1/index.m3u8" to 60_000L, engine.loads.single())

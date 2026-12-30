@@ -4,11 +4,21 @@ import tv.citylink.app.data.AppSettings
 import tv.citylink.app.data.SkipMode
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.WatchProgressDto
 
 object EpisodeLogic {
-    private val order = compareBy<EpisodeDto>({ it.seasonNum }, { it.episodeNum }, { it.id })
+    /** Нулевая папка идёт после нумерованных. Внутри сезонов порядок по-прежнему числовой. */
+    val seasonOrder = compareBy<Int>({ it == 0 }, { it })
+    private val order = compareBy<EpisodeDto, Int>(seasonOrder) { it.seasonNum }
+        .thenBy { it.folderIndex }.thenBy { it.episodeNum }.thenBy { it.id }
+
+    fun inDisplayOrder(c: ContentDto): ContentDto {
+        if (c.isFilm || c.seasons.size < 2) return c
+        val sorted = c.seasons.sortedWith(compareBy(seasonOrder) { it.seasonNum })
+        return if (sorted == c.seasons) c else c.copy(seasons = sorted)
+    }
 
     fun ordered(c: ContentDto): List<EpisodeDto> = c.seasons.flatMap { it.episodes }.sortedWith(order)
 
@@ -18,17 +28,16 @@ object EpisodeLogic {
      * Ключ серии: у одной серии бывает несколько файлов-озвучек с одинаковым
      * (сезон, номер). Файлы без номера (0) — каждый сам по себе.
      */
-    private data class EpKey(val season: Int, val number: Int, val id: Int) : Comparable<EpKey> {
-        override fun compareTo(other: EpKey) = compareValuesBy(this, other, { it.season }, { it.number }, { it.id })
-    }
+    private data class EpKey(val season: Int, val folder: Int, val number: Int, val id: Int)
 
     fun isSupplementary(c: ContentDto, episode: EpisodeDto): Boolean = episode.seasonNum == 0 &&
-        c.seasons.any { it.seasonNum == 0 && it.title.equals("Дополнительно", ignoreCase = true) }
+        !c.isFilm && c.seasons.any { (it.seasonNum > 0 && it.episodes.isNotEmpty()) ||
+            (it.seasonNum == 0 && it.folderIndex == episode.folderIndex && it.title.equals("Дополнительно", ignoreCase = true)) }
 
     private fun EpisodeDto.key(c: ContentDto): EpKey {
         // В разделе «Дополнительно» вместо номера бывает год, общий у разных спецвыпусков.
         val hasYearInsteadOfNumber = episodeNum in 1900..2100 && isSupplementary(c, this)
-        return EpKey(seasonNum, episodeNum, if (episodeNum == 0 || hasYearInsteadOfNumber) id else 0)
+        return EpKey(seasonNum, folderIndex, episodeNum, if (episodeNum == 0 || hasYearInsteadOfNumber) id else 0)
     }
 
     /** Группировка по тем же ключам, что используются при переходе к следующей серии. */
@@ -40,8 +49,16 @@ object EpisodeLogic {
         val all = ordered(c)
         val wpId = c.watchProgress?.episodeId ?: 0
         if (wpId != 0) all.firstOrNull { it.id == wpId }?.let { return it }
-        val watchedKeys = all.filter { it.watched }.map { it.key(c) }.toSet()
-        return all.firstOrNull { it.key(c) !in watchedKeys } ?: all.firstOrNull()
+        val main = if (!c.isFilm && all.any { it.seasonNum > 0 }) all.filter { it.seasonNum > 0 } else all
+        val watchedKeys = main.filter { it.watched }.map { it.key(c) }.toSet()
+        return main.firstOrNull { it.key(c) !in watchedKeys } ?: main.firstOrNull()
+    }
+
+    /** При явном выборе папки сохраняем продолжение других сезонов в исходной карточке. */
+    fun firstInSeason(c: ContentDto, season: SeasonDto): EpisodeDto? {
+        val progress = c.watchProgress?.takeIf { p -> season.episodes.any { it.id == p.episodeId } }
+            ?: season.latestProgress
+        return firstToPlay(c.copy(seasons = listOf(season), watchProgress = progress))
     }
 
     /**
@@ -53,15 +70,35 @@ object EpisodeLogic {
 
     fun prev(c: ContentDto, episodeId: Int): EpisodeDto? = neighbour(c, episodeId, forward = false)
 
-    private fun neighbour(c: ContentDto, episodeId: Int, forward: Boolean): EpisodeDto? {
+    fun nextUnwatched(c: ContentDto, episodeId: Int): EpisodeDto? =
+        neighbour(c, episodeId, forward = true, skipWatched = true)
+
+    private fun neighbour(c: ContentDto, episodeId: Int, forward: Boolean, skipWatched: Boolean = false): EpisodeDto? {
         if (c.isFilm) return null
         val all = ordered(c)
-        val cur = all.firstOrNull { it.id == episodeId } ?: return null
-        val k = cur.key(c)
-        val side = all.filter { if (forward) it.key(c) > k else it.key(c) < k }
-        val target = (if (forward) side.minOfOrNull { it.key(c) } else side.maxOfOrNull { it.key(c) }) ?: return null
-        val group = side.filter { it.key(c) == target }
+        val index = all.indexOfFirst { it.id == episodeId }
+        val cur = all.getOrNull(index) ?: return null
+        val key = cur.key(c)
+        // Доходим до соседней серии в том же порядке, что в списке. Между основным
+        // показом и дополнительными папками переход возможен только явным выбором.
+        val indices = if (forward) index + 1..all.lastIndex else index - 1 downTo 0
+        val watched = if (skipWatched) all.filter { it.watched }.map { it.key(c) }.toSet() else emptySet()
+        val adjacent = indices.firstOrNull { i ->
+            val candidate = all[i].key(c)
+            candidate != key && candidate !in watched
+        }?.let(all::get) ?: return null
+        if ((cur.seasonNum == 0) != (adjacent.seasonNum == 0) || cur.folderIndex != adjacent.folderIndex) return null
+        val target = adjacent.key(c)
+        val group = all.filter { it.key(c) == target }
         return group.firstOrNull { it.translation == cur.translation } ?: group.first()
+    }
+
+    /** Просмотр последнего ролика из бонусной папки не завершает весь сериал в подборке. */
+    fun endsStory(c: ContentDto, episodeId: Int): Boolean {
+        if (c.isFilm) return true
+        val ep = c.seasons.firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.id == episodeId } } ?: return false
+        if (ep.seasonNum == 0 && c.seasons.any { it.seasonNum > 0 && it.episodes.isNotEmpty() }) return false
+        return next(c, episodeId) == null
     }
 
     fun seasonIndexOf(c: ContentDto, episodeId: Int): Int =

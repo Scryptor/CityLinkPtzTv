@@ -102,20 +102,22 @@ internal fun SeriesInList(
                     val selected = data.items[index]
                     val hint = buildString {
                         if (data.multipleSeasons) append("Сезон ${selected.season} · ")
-                        append("Серия ${selected.number}")
+                        append(selected.caption)
                         if (selected.positionSec > 0) append(" · ${formatTime(selected.positionSec)}")
                     }
                     if (LocalPhone.current) {
                         Text("Просмотрено ${data.completed} из ${data.items.size}", color = Palette.TextDim,
                             style = MaterialTheme.typography.bodyMedium)
-                        Text(hint, color = Palette.Text, style = MaterialTheme.typography.labelLarge)
+                        Text(hint, color = Palette.Text, style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("Просмотрено ${data.completed} из ${data.items.size}", color = Palette.TextDim,
                             style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.weight(1f))
-                        Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.Text,
-                            style = MaterialTheme.typography.labelLarge)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.Text,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val gap = 6.dp

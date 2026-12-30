@@ -22,6 +22,7 @@ import tv.citylink.app.data.WatchRepository
 import tv.citylink.app.data.api.ApiJson
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.data.api.dto.ItemsResponse
 import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.WatchProgressDto
@@ -60,6 +61,65 @@ class DetailViewModelTest {
             route, ContentRepository(api), LibraryRepository(api), watch, SkipRepository(api),
             settings, pending, lists,
         )
+    }
+
+    @Test fun changingSeasonAlsoChangesPlayTargetWithoutDiscardingSavedBonus() = runTest(main.dispatcher) {
+        val saved = WatchProgressDto(episodeId = 33, positionSec = 78, durationSec = 900)
+        val bonus = SeasonDto(id = 100, title = "За кадром", episodes = listOf(ep(31, 0, 0), ep(33, 0, 0)))
+        val regular = SeasonDto(id = 101, seasonNum = 1, episodes = listOf(ep(34, 1, 0), ep(35, 1, 1)))
+        api.onContent = { series(wp = saved).copy(seasons = listOf(bonus, regular)) }
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(listOf(1, 0), vm.state.value.content?.seasons?.map { it.seasonNum })
+        assertEquals(1, vm.state.value.seasonIndex)
+        assertEquals(33, vm.state.value.playTarget?.id)
+        vm.selectSeason(0)
+        assertEquals("Смотреть S1E0", vm.state.value.playLabel)
+        assertEquals(34, vm.state.value.playTarget?.id)
+        assertNull(vm.state.value.playProgress)
+        vm.selectSeason(1)
+        assertEquals(33, vm.state.value.playTarget?.id)
+        assertTrue(vm.state.value.playLabel.contains("1:18"))
+        assertEquals(78, vm.state.value.playProgress?.positionSec)
+        assertFalse(vm.state.value.playLabel.contains("S0E0"))
+    }
+
+    @Test fun returningFromLastBonusRestoresInProgressEpisodeOfMainStory() = runTest(main.dispatcher) {
+        val saved = WatchProgressDto(episodeId = 2, seasonNum = 1, episodeNum = 2, positionSec = 330, durationSec = 1200)
+        val regular = SeasonDto(id = 101, seasonNum = 1, episodes = listOf(ep(1, 1, 1), ep(2, 1, 2, 330, 1200)))
+        val extras = SeasonDto(id = 100, title = "За кадром", episodes = listOf(ep(9, 0, 0)))
+        api.onContent = { series(wp = saved).copy(seasons = listOf(regular, extras)) }
+        val vm = vm()
+        advanceUntilIdle()
+        watch.saveProgress(7, 9, 110, 800)
+        advanceUntilIdle()
+        assertEquals(9, vm.state.value.playTarget?.id)
+        vm.selectSeason(0)
+        assertEquals("Продолжить S1E2 (5:30)", vm.state.value.playLabel)
+        vm.selectSeason(1)
+        watch.saveProgress(7, 9, 799, 800)
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.playTarget?.id)
+        assertEquals(330, vm.state.value.content?.watchProgress?.positionSec)
+    }
+
+    @Test fun finishingABonusRestoresTheMostRecentOfSeveralStartedSeasons() = runTest(main.dispatcher) {
+        val earlier = WatchProgressDto(episodeId = 1, seasonNum = 1, episodeNum = 1, positionSec = 11, durationSec = 1200)
+        val latest = WatchProgressDto(episodeId = 2, seasonNum = 2, episodeNum = 1, positionSec = 44, durationSec = 1200)
+        val bonus = WatchProgressDto(episodeId = 9, positionSec = 37, durationSec = 800)
+        val card = series(wp = bonus).copy(seasons = listOf(
+            SeasonDto(id = 101, seasonNum = 1, episodes = listOf(ep(1, 1, 1, 11, 1200)), latestProgress = earlier),
+            SeasonDto(id = 102, seasonNum = 2, episodes = listOf(ep(2, 2, 1, 44, 1200)), latestProgress = latest),
+            SeasonDto(id = 100, title = "За кадром", episodes = listOf(ep(9, 0, 0, 37, 800))),
+        ))
+        api.onContent = { card }
+        api.onContinue = { ItemsResponse(items = listOf(card.copy(watchProgress = latest))) }
+        val vm = vm()
+        advanceUntilIdle()
+        watch.saveProgress(7, 9, 799, 800)
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.playTarget?.id)
+        assertEquals("Продолжить S2E1 (0:44)", vm.state.value.playLabel)
     }
 
     @Test fun watchListSelectsSeasonTwoInsteadOfLatestProgressInSeasonOne() = runTest(main.dispatcher) {

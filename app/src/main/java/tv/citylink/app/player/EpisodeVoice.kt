@@ -4,8 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
+import tv.citylink.app.domain.VIDEO_FILE_EXTENSION
+import tv.citylink.app.domain.episodeName
 
-internal val VIDEO_FILE_EXTENSION = Regex("""\.(mkv|mp4|avi|m4v|ts)$""", RegexOption.IGNORE_CASE)
 private val SEASON_EPISODE = Regex("""(?<!\p{L}|\d)s(\d{1,3})[ ._\-]*e(\d{1,4})(?!\d)""", RegexOption.IGNORE_CASE)
 private val CROSS_EPISODE = Regex("""(?<!\p{L}|\d)(\d{1,2})x(\d{1,3})(?!\d)""", RegexOption.IGNORE_CASE)
 private val BARE_EPISODE = Regex("""\d{1,3}""")
@@ -41,7 +42,8 @@ data class EpisodeVoiceItem(
                 series = series.title.trim().take(200),
                 season = season,
                 episode = number,
-                title = name.takeIf { it.isNotEmpty() && extension == null },
+                title = if (!series.isFilm && episode.sourceTitle.isNotBlank()) episode.episodeName()?.take(400)
+                    else name.takeIf { it.isNotEmpty() && extension == null },
                 filename = name.takeIf { extension != null },
                 special = special,
             )

@@ -51,7 +51,10 @@ private fun PickDestination(service: WatchLists, card: ContentDto?, cycle: FilmO
     val first = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
     val titles = cycle?.listTitles() ?: listOf(checkNotNull(card).listTitle(season))
-    val seasons = card?.takeUnless { it.isFilm }?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }
+    val available = card?.takeUnless { it.isFilm }?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }
+    // Список хранит номер сезона. За одним S0 могут стоять несколько папок.
+    val seasons = available.distinctBy { it.seasonNum }
+    val multipleExtras = available.count { it.seasonNum == 0 } > 1
     fun save(target: WatchList?, name: String) {
         if (saving) return
         saving = true
@@ -95,7 +98,9 @@ private fun PickDestination(service: WatchLists, card: ContentDto?, cycle: FilmO
                         item { FilterChip("Весь сериал", season == null, { season = null }) }
                         items(seasons.size) { i ->
                             val s = seasons[i]
-                            FilterChip(s.title.ifBlank { "Сезон ${s.seasonNum}" }, season == s.seasonNum, { season = s.seasonNum })
+                            val name = if (multipleExtras && s.seasonNum == 0) "Все допматериалы"
+                                else s.title.ifBlank { "Сезон ${s.seasonNum}" }
+                            FilterChip(name, season == s.seasonNum, { season = s.seasonNum })
                         }
                     }
                 } else if (cycle != null) {

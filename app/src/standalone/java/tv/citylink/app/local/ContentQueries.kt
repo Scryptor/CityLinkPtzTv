@@ -59,9 +59,9 @@ internal object ContentQueries {
     private fun Tx.seasons(contentId: Int): List<SeasonDto> {
         val watched = query("SELECT episode_id FROM episodes_watched WHERE content_id = ?", contentId) { it.int(0) }.toHashSet()
         val progress = HashMap<Int, WatchProgressDto>()
-        val latestBySeason = HashMap<Int, WatchProgressDto>()
+        val latestBySeason = HashMap<Pair<Int, Int>, WatchProgressDto>()
         query(
-            """SELECT p.episode_id,p.position_sec,p.duration_sec,e.season_num,e.episode_num
+            """SELECT p.episode_id,p.position_sec,p.duration_sec,e.season_num,e.episode_num,e.folder_index
                FROM watch_progress p JOIN episodes e ON e.id=p.episode_id AND e.content_id=p.content_id
                WHERE p.content_id=? AND p.completed=0
                ORDER BY p.watched_at DESC, p.id DESC""", contentId,
@@ -69,22 +69,25 @@ internal object ContentQueries {
             val p = WatchProgressDto(contentId, row.int(0), row.int(1), row.int(2),
                 seasonNum = row.int(3), episodeNum = row.int(4))
             // Позиция 0 указывает на следующую серию после досмотра предыдущей.
-            latestBySeason.putIfAbsent(p.seasonNum, p)
+            latestBySeason.putIfAbsent(p.seasonNum to row.int(5), p)
             if (p.positionSec > 0) progress[p.episodeId] = p
         }
 
         val episodes = HashMap<Int, MutableList<EpisodeDto>>()
+        val folderNames = HashMap<Int, String>()
         query(
             """SELECT id, content_id, season_id, source_file_id, season_num, episode_num,
-                      title, quality, translation, hls_url, file_size
-               FROM episodes WHERE content_id = ? ORDER BY season_id, episode_num, id""", contentId,
+                      title, quality, translation, hls_url, file_size, source_title, folder_index, folder_title
+               FROM episodes WHERE content_id = ? ORDER BY season_id, folder_index, episode_num, id""", contentId,
         ) { r ->
             val epId = r.int(0)
             val p = progress[epId]
+            if (r.int(4) == 0 && r.str(13).isNotBlank()) folderNames[r.int(12)] = r.str(13)
             episodes.getOrPut(r.int(2)) { ArrayList() } += EpisodeDto(
                 id = epId, contentId = r.int(1), seasonId = r.int(2), sourceFileId = r.int(3),
                 seasonNum = r.int(4), episodeNum = r.int(5), title = r.str(6), quality = r.str(7),
                 translation = r.str(8), hlsUrl = r.str(9), fileSize = r.str(10),
+                sourceTitle = r.str(11), folderIndex = r.int(12),
                 watched = epId in watched, positionSec = p?.positionSec ?: 0, durationSec = p?.durationSec ?: 0,
             )
         }
@@ -96,14 +99,19 @@ internal object ContentQueries {
         ) { skips[it.int(1)] = SkipSegmentDto(it.int(0), it.int(1), it.int(2), it.int(3), it.int(4)) }
 
         return query(
-            "SELECT id, content_id, season_num, title FROM seasons WHERE content_id = ? ORDER BY season_num", contentId,
+            """SELECT id, content_id, season_num, title FROM seasons WHERE content_id = ?
+               ORDER BY season_num = 0, season_num""", contentId,
         ) { r ->
             val sid = r.int(0)
-            SeasonDto(
-                id = sid, contentId = r.int(1), seasonNum = r.int(2), title = r.str(3),
-                episodes = episodes[sid].orEmpty(), skipSegment = skips[sid], latestProgress = latestBySeason[r.int(1)],
-            )
-        }
+            val number = r.int(2)
+            episodes[sid].orEmpty().groupBy { it.folderIndex }.map { (folder, files) ->
+                SeasonDto(
+                    id = sid, contentId = r.int(1), seasonNum = number,
+                    title = if (number == 0) folderNames[folder] ?: r.str(3) else r.str(3),
+                    episodes = files, skipSegment = skips[sid], latestProgress = latestBySeason[number to folder],
+                )
+            }
+        }.flatten()
     }
 
     /** Статус/оценка библиотеки и последний незавершённый прогресс (enrichContentFlags). */

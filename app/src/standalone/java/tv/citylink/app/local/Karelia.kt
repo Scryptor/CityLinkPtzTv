@@ -120,6 +120,7 @@ data class FilelistFile(
     val translation: String = "",
     val qualityTypeString: String = "",
     val sizeText: String = "",
+    val title: String = "",
 )
 
 /** Параметры каталога karelia.pro (scraper.CatalogParams). */

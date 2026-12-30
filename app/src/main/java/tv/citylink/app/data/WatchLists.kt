@@ -25,13 +25,15 @@ data class ListTitle(
     fun scope(card: ContentDto): ContentDto? {
         if (!matches(card)) return null
         val selectedNumber = season ?: return card
-        val selected = card.seasons.firstOrNull { it.seasonNum == selectedNumber && it.episodes.isNotEmpty() } ?: return null
-        val progress = card.watchProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
-            ?: selected.latestProgress?.takeIf { p -> selected.episodes.any { it.id == p.episodeId } }
-            ?: selected.episodes.firstOrNull { it.positionSec > 0 }?.let {
+        val selected = card.seasons.filter { it.seasonNum == selectedNumber && it.episodes.isNotEmpty() }
+        if (selected.isEmpty()) return null
+        val episodes = selected.flatMap { it.episodes }
+        val progress = card.watchProgress?.takeIf { p -> episodes.any { it.id == p.episodeId } }
+            ?: selected.firstNotNullOfOrNull { s -> s.latestProgress?.takeIf { p -> s.episodes.any { it.id == p.episodeId } } }
+            ?: episodes.firstOrNull { it.positionSec > 0 }?.let {
                 WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec, seasonNum = selectedNumber, episodeNum = it.episodeNum)
             }
-        return card.copy(seasons = listOf(selected.copy(latestProgress = null)), watchProgress = progress)
+        return card.copy(seasons = selected, watchProgress = progress)
     }
 
     fun matches(card: ContentDto): Boolean {

@@ -50,8 +50,10 @@ internal fun Tx.readWatchLists(listId: Int? = null): List<WatchList> {
                     SELECT 1 FROM episodes e JOIN seasons s ON s.id=e.season_id
                     LEFT JOIN episodes_watched w ON w.content_id=c.id AND w.episode_id=e.id
                     WHERE e.content_id=c.id AND (i.season=-1 OR i.season=e.season_num)
-                    GROUP BY e.season_num,e.episode_num,CASE
-                        WHEN e.episode_num=0 OR (e.season_num=0 AND s.title='Дополнительно'
+                      AND (i.season!=-1 OR e.season_num!=0 OR NOT EXISTS(
+                        SELECT 1 FROM episodes regular WHERE regular.content_id=c.id AND regular.season_num>0))
+                    GROUP BY e.season_num,e.folder_index,e.episode_num,CASE
+                        WHEN e.episode_num=0 OR (e.season_num=0 AND COALESCE(NULLIF(e.folder_title,''),s.title)='Дополнительно'
                              AND e.episode_num BETWEEN 1900 AND 2100) THEN e.id ELSE 0 END
                     HAVING COUNT(w.episode_id)=0)
                 END), c.image_hash

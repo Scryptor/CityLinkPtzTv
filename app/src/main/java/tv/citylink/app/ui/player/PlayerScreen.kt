@@ -7,12 +7,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -23,7 +31,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -51,6 +61,7 @@ import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.onTouchClick
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.nav.Player
+import tv.citylink.app.ui.phone.LocalMovieWindow
 import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.phone.LocalPhonePip
 
@@ -111,7 +122,12 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
     }
     // Разделы приложения нельзя показывать внутри маленького видеоокна.
     LaunchedEffect(state.exit, pip) { if (state.exit && !pip) nav.popBackStack() }
-    BackHandler { vm.onKey(PlayerKey.BACK, repeat = false) }
+    val window = LocalMovieWindow.current
+    var locked by rememberSaveable { mutableStateOf(false) }
+    BackHandler {
+        if (phone && window.fullscreen && !state.modalVisible && !locked) window.toggle()
+        else vm.onKey(PlayerKey.BACK, repeat = false)
+    }
 
     Box(
         Modifier
@@ -127,27 +143,31 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
                 true // KeyUp тоже съедаем — иначе Back уйдёт в системный dispatcher
             },
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    keepScreenOn = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    isFocusable = false
-                }
-            },
-            update = { it.player = player },
-            modifier = Modifier.fillMaxSize(),
-        )
-
         if (!phone) {
+            VideoSurface(player)
             Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
             PlayerOverlay(state, vm, touchLayout)
-        } else if (!pip) {
-            PhonePlayer(state, vm, player)
-            if (state.modalVisible) PlayerOverlay(state, vm, touchLayout = true)
+        } else {
+            val inline = !pip && !window.fullscreen
+            val details = rememberSaveableStateHolder()
+            Column(Modifier.fillMaxSize()) {
+                // При повороте и в PiP меняем размер на месте. PlayerView остаётся
+                // подключён к тому же плееру и той же видеоповерхности.
+                Box(if (inline) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize()) {
+                    VideoSurface(player)
+                    if (!pip) PhonePlayer(state, vm, player, window, locked) { locked = it }
+                }
+                if (inline && !state.modalVisible) state.currentVideo?.let { video ->
+                    Box(if (locked) Modifier.clearAndSetSemantics {} else Modifier) {
+                        details.SaveableStateProvider("movie-details") {
+                            PhoneVideoDetails(video, state.subtitle, vm::onInlineEpisode)
+                        }
+                        if (locked) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .6f))
+                            .pointerInput(Unit) { detectTapGestures {} })
+                    }
+                }
+            }
+            if (!pip && state.modalVisible) PlayerOverlay(state, vm, touchLayout = true)
         }
     }
 
@@ -194,6 +214,25 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             openFilm(card, if (play) offer.next.kp else 0)
         }
     }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun VideoSurface(player: androidx.media3.common.Player) {
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                useController = false
+                keepScreenOn = true
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                isFocusable = false
+            }
+        },
+        update = { if (it.player !== player) it.player = player },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

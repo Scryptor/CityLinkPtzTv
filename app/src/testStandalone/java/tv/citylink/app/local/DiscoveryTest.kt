@@ -188,6 +188,7 @@ class DiscoveryTest {
         api.saveSkip(season.id, SkipSaveRequest(15, 72, 30))
         env.db.read {
             exec("DROP TABLE update_feed")
+            removeV6EpisodeColumns()
             exec("PRAGMA user_version = 2")
             Schema.migrate(this)
             assertEquals(Schema.version, int("PRAGMA user_version"))

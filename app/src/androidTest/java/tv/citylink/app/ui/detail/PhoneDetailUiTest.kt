@@ -38,10 +38,46 @@ class PhoneDetailUiTest {
                 }
             }
         }
+        ui.onNodeWithText("Сезон 1 из 2").performTouchInput { click() }
         ui.onNodeWithText("Сезон 2").performTouchInput { click() }
         ui.onNodeWithText("Серия 2").performScrollTo().performTouchInput { click() }
         ui.onNodeWithText("Заставка и титры").performScrollTo().performTouchInput { click() }
         ui.runOnIdle { assertEquals(22, played); assertEquals(2, edited) }
+    }
+
+    @Test fun twelveSeasonsAndLongCaptionsKeepTheRightFileTappable() {
+        val long = "Очень длинное название ".repeat(30)
+        val seasons = (1..12).map { s ->
+            SeasonDto(id = s, seasonNum = s, episodes = listOf(
+                EpisodeDto(id = s, seasonNum = s, episodeNum = 0, sourceTitle = long,
+                    translation = long, durationSec = 3600)))
+        } + SeasonDto(id = 13, title = "Неудавшиеся дубли и доп. материалы", episodes = listOf(
+            EpisodeDto(id = 20, sourceTitle = "Интервью"), EpisodeDto(id = 21, sourceTitle = "Съёмки")))
+        val card = ContentDto(contentType = "series", seasons = seasons)
+        var played = 0
+        ui.setContent {
+            var season by remember { mutableIntStateOf(0) }
+            CityLinkTheme {
+                LazyColumn(Modifier.width(320.dp)) {
+                    phoneEpisodes(card, season, null, { season = it }, null) { played = it.id }
+                }
+            }
+        }
+        ui.onNodeWithText("Сезон 1 из 12").performClick()
+        ui.onNode(hasScrollToIndexAction() and isDialog().not() and hasAnyAncestor(isDialog()))
+            .performScrollToIndex(11)
+        ui.onNodeWithText("Сезон 12").performClick()
+        val caption = ui.onNodeWithText("Серия 0 — Очень", substring = true, useUnmergedTree = true)
+        val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        caption.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
+        assertEquals(2, lines.single().lineCount)
+        assertEquals(true, lines.single().isLineEllipsized(1))
+        ui.onNodeWithText("Серия 0 — Очень", substring = true).performClick()
+        ui.runOnIdle { assertEquals(12, played) }
+        ui.onNodeWithText("Сезон 12 из 12").performClick()
+        ui.onNodeWithText("Неудавшиеся дубли", substring = true).performScrollTo().performClick()
+        ui.onNodeWithText("Съёмки").performClick()
+        ui.runOnIdle { assertEquals(21, played) }
     }
 
     @Test fun equalIntroBoundsAreRejectedUnlessBothAreZero() {

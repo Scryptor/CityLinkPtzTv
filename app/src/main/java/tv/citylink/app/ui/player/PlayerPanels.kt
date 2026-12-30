@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import tv.citylink.app.domain.episodeLabel
+import tv.citylink.app.domain.episodeName
 import tv.citylink.app.ui.detail.formatTime
 import tv.citylink.app.ui.theme.Palette
 
@@ -55,6 +57,13 @@ fun BoxScope.EpisodesPanel(p: PanelUi, vm: PlayerViewModel, touchLayout: Boolean
     val listState = rememberLazyListState()
     LaunchedEffect(p.seasonIndex, p.episodeIndex) {
         listState.animateScrollToItem((p.episodeIndex - 3).coerceAtLeast(0))
+        // Длинные названия занимают две строки. На невысоком экране четвёртая
+        // карточка может оказаться за краем, хотя пульт уже выбрал её.
+        val layout = listState.layoutInfo
+        val selected = layout.visibleItemsInfo.find { it.index == p.episodeIndex }
+        if (selected == null || selected.offset + selected.size > layout.viewportEndOffset) {
+            listState.scrollToItem(p.episodeIndex)
+        }
     }
     Column(
         Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(520.dp)
@@ -80,7 +89,8 @@ fun BoxScope.EpisodesPanel(p: PanelUi, vm: PlayerViewModel, touchLayout: Boolean
                     val tap = if (hasPrevious) Modifier.hudAction("Предыдущий сезон") { vm.onKey(PlayerKey.LEFT, repeat = false) } else Modifier
                     Text(if (hasPrevious) "◀ " else "   ", color = Palette.TextDim, style = MaterialTheme.typography.titleLarge, modifier = tap)
                 }
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                    modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (hasNext) {
                     Text(
                         " ▶", color = Palette.TextDim, style = MaterialTheme.typography.titleLarge,
@@ -94,7 +104,8 @@ fun BoxScope.EpisodesPanel(p: PanelUi, vm: PlayerViewModel, touchLayout: Boolean
             itemsIndexed(season?.episodes.orEmpty(), key = { _, e -> e.id }) { i, e ->
                 val focused = i == p.episodeIndex
                 val current = e.id == p.currentEpisodeId
-                val episodeLabel = "Серия ${e.episodeNum}"
+                val name = e.episodeName()
+                val episodeLabel = e.episodeLabel(i + 1, name = name)
                 Row(
                     Modifier.fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -105,12 +116,18 @@ fun BoxScope.EpisodesPanel(p: PanelUi, vm: PlayerViewModel, touchLayout: Boolean
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val color = if (focused) Color.Black else Color.White
-                    Text(episodeLabel, style = MaterialTheme.typography.titleMedium, color = color, modifier = Modifier.width(if (touchLayout) 96.dp else 120.dp))
-                    Text(
-                        listOf(e.quality, e.translation).filter { it.isNotEmpty() }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium, color = color.copy(alpha = 0.7f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
+                    val meta = listOf(e.quality, e.translation).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (!touchLayout && name == null && e.seasonNum > 0) {
+                        Text(episodeLabel, style = MaterialTheme.typography.titleMedium, color = color,
+                            modifier = Modifier.width(120.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(meta, style = MaterialTheme.typography.bodyMedium, color = color.copy(alpha = 0.7f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    } else Column(Modifier.weight(1f)) {
+                        Text(episodeLabel, style = MaterialTheme.typography.titleMedium, color = color,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodyMedium,
+                            color = color.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (e.watched) Text("✓", color = if (focused) Palette.AccentDim else Palette.Accent, style = MaterialTheme.typography.titleMedium)
                     if (current) Text("  ▶", color = if (focused) Palette.AccentDim else Palette.Accent, style = MaterialTheme.typography.titleMedium)
                 }

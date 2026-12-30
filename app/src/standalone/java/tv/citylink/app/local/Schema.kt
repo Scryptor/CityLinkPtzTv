@@ -158,6 +158,13 @@ internal object Schema {
         ),
         // Чтение одной подборки через API и расширение стартового списка на месте.
         listOf("CREATE INDEX IF NOT EXISTS idx_watch_items_order ON watch_items(list_id,position)"),
+        // NULL отличает старый кеш от ответа без названия. Существующие ID, прогресс
+        // и разметка заставок сохраняются, даже когда источник недоступен.
+        listOf(
+            "ALTER TABLE episodes ADD COLUMN source_title TEXT",
+            "ALTER TABLE episodes ADD COLUMN folder_index INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE episodes ADD COLUMN folder_title TEXT NOT NULL DEFAULT ''",
+        ),
     )
 
     val version: Int get() = migrations.size

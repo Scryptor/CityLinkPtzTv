@@ -84,6 +84,7 @@ import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
 import tv.citylink.app.domain.ProgressLogic
+import tv.citylink.app.domain.episodeLabel
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.Badge
@@ -300,7 +301,7 @@ private fun DetailContent(
                             contentPadding = PaddingValues(horizontal = Insets.Horizontal),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            itemsIndexed(c.seasons, key = { _, s -> s.id }) { i, s ->
+                            itemsIndexed(c.seasons, key = { _, s -> "${s.id}:${s.folderIndex}" }) { i, s ->
                                 FilterChip(s.title.ifEmpty { "Сезон ${s.seasonNum}" }, i == state.seasonIndex, onClick = { vm.selectSeason(i) })
                             }
                         }
@@ -440,7 +441,7 @@ private fun Hero(
                 }
             }
 
-            state.content?.watchProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let { wp ->
+            state.playProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let { wp ->
                 Spacer(Modifier.height(12.dp))
                 val label = (if (wp.seasonNum > 0) "Сезон ${wp.seasonNum}, серия ${wp.episodeNum} — " else "") +
                     "${formatTime(wp.positionSec)} / ${formatTime(wp.durationSec)}"
@@ -554,7 +555,7 @@ internal fun EpisodesRow(
     season: SeasonDto,
     target: EpisodeDto?,
     onPlay: (EpisodeDto) -> Unit,
-) = key(season.id) {
+) = key(season.id, season.folderIndex) {
     // У каждого сезона свой LazyRow. Иначе focusRestorer при возврате к сериям
     // повторно освобождает уже удалённую карточку предыдущего сезона.
     val targetIdx = season.episodes.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)
@@ -572,7 +573,7 @@ internal fun EpisodesRow(
                 EpisodeTile(
                     e,
                     isFilm = c.isFilm,
-                    title = if (c.isFilm) "Версия ${i + 1}" else "Серия ${e.episodeNum}",
+                    title = if (c.isFilm) "Версия ${i + 1}" else e.episodeLabel(i + 1),
                     current = e.id == target?.id,
                     onClick = { onPlay(e) },
                     modifier = if (i == targetIdx) Modifier.focusRequester(defaultFocus) else Modifier,
@@ -602,7 +603,8 @@ private fun EpisodeTile(e: EpisodeDto, isFilm: Boolean, title: String, current: 
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(title, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
+                        maxLines = if (isFilm) 1 else 2, overflow = TextOverflow.Ellipsis)
                     if (e.watched) Text("  ✓", style = MaterialTheme.typography.titleLarge, color = Palette.Accent)
                 }
                 Spacer(Modifier.height(4.dp))

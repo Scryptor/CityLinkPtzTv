@@ -27,6 +27,7 @@ import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.StatusResponse
 import tv.citylink.app.data.api.dto.StreamResponse
 import tv.citylink.app.data.api.dto.WatchProgressDto
+import tv.citylink.app.domain.EpisodeLogic
 import tv.citylink.app.domain.ProgressLogic
 import tv.citylink.app.local.ContentQueries.COLS
 import tv.citylink.app.local.ContentQueries.NCOLS
@@ -107,9 +108,13 @@ class LocalApi(
                 """INSERT INTO user_library (content_id, status, manual, added_at, updated_at)
                    VALUES (?, 'watching', 0, ?, ?)
                    ON CONFLICT (content_id) DO UPDATE SET
-                       status = CASE WHEN user_library.manual THEN user_library.status ELSE 'watching' END,
+                       status = CASE WHEN user_library.manual OR
+                           (user_library.status='completed' AND EXISTS (
+                               SELECT 1 FROM episodes e WHERE e.id=? AND e.season_num=0
+                               AND EXISTS (SELECT 1 FROM episodes r WHERE r.content_id=e.content_id AND r.season_num>0)
+                           )) THEN user_library.status ELSE 'watching' END,
                        updated_at = excluded.updated_at""",
-                body.contentId, now, now,
+                body.contentId, now, now, body.episodeId,
             )
             if (completed) onEpisodeCompleted(body.contentId, body.episodeId)
             // В карточке нет признака manual. Возвращаем фактический статус фильма после записи.
@@ -125,6 +130,23 @@ class LocalApi(
             "INSERT OR IGNORE INTO episodes_watched (content_id, episode_id, watched_at) VALUES (?, ?, ?)",
             contentId, episodeId, clock.now(),
         )
+        // В S0 несколько выпусков могут иметь один и тот же номер, включая 0.
+        // Сравнение (сезон, номер) пропускало их все и переносило зрителя в S1.
+        if (int("""SELECT 1 FROM episodes e JOIN content c ON c.id=e.content_id
+                   WHERE e.id=? AND e.season_num=0 AND c.content_type!='film'""", episodeId) == 1) {
+            val card = detail(contentId) ?: return
+            val next = EpisodeLogic.nextUnwatched(card, episodeId)
+            if (next != null) {
+                exec(
+                    """INSERT INTO watch_progress (content_id, episode_id, position_sec, duration_sec, completed, watched_at)
+                       VALUES (?, ?, 0, 0, 0, ?)
+                       ON CONFLICT (content_id, episode_id) DO UPDATE SET watched_at = excluded.watched_at""",
+                    contentId, next.id, clock.now(),
+                )
+                return
+            }
+            if (!EpisodeLogic.endsStory(card, episodeId)) return
+        }
         val lastId = long(
             """SELECT e.id FROM episodes e JOIN seasons s ON s.id = e.season_id
                WHERE s.content_id = ? ORDER BY e.season_num DESC, e.episode_num DESC, e.id DESC LIMIT 1""",
@@ -179,8 +201,9 @@ class LocalApi(
     }
 
     override suspend fun content(id: Int): ContentDto = guard {
-        // Stale-while-revalidate: эпизоды уже есть — ответ сразу, досинхронизация фоном.
-        if (sync.hasEpisodes(id)) sync.onDemandInBackground(id) else sync.onDemand(id)
+        // При первом открытии старого кеша запрашиваем подписи. При ошибке сети
+        // остаются доступны прежние файлы и прогресс. Остальной кеш обновляем фоном.
+        if (sync.hasFileMetadata(id)) sync.onDemandInBackground(id) else sync.onDemand(id)
         db.read { detail(id) } ?: throw httpError(404, "Content not found")
     }
 

@@ -49,7 +49,10 @@ data class SeasonDto(
     val skipSegment: SkipSegmentDto? = null,
     /** Локальная позиция конкретного сезона. Не меняет протокол сервера. */
     @kotlinx.serialization.Transient val latestProgress: WatchProgressDto? = null,
-)
+) {
+    /** У нескольких папок S0 одна запись сезона в БД, но разные списки файлов. */
+    val folderIndex: Int get() = episodes.firstOrNull()?.folderIndex ?: 0
+}
 
 @Immutable
 @Serializable
@@ -68,6 +71,9 @@ data class EpisodeDto(
     val watched: Boolean = false,
     val positionSec: Int = 0,
     val durationSec: Int = 0,
+    /** Исходное title Ситилинка отдельно от имени файла в поле title старого протокола. */
+    @kotlinx.serialization.Transient val sourceTitle: String = "",
+    @kotlinx.serialization.Transient val folderIndex: Int = 0,
 )
 
 @Immutable

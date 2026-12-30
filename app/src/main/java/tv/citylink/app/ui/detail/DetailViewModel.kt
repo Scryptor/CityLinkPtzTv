@@ -39,6 +39,19 @@ data class DetailUiState(
 ) {
     val showSeasonTabs: Boolean get() = (content?.seasons?.size ?: 0) > 1
 
+    /** Полоса под кнопкой относится к выбранной серии, даже если последним смотрели другой сезон. */
+    val playProgress: WatchProgressDto?
+        get() {
+            val target = playTarget ?: return null
+            val card = content ?: return null
+            return card.watchProgress?.takeIf { it.episodeId == target.id }
+                ?: card.seasons.getOrNull(seasonIndex)?.latestProgress?.takeIf { it.episodeId == target.id }
+                ?: target.takeIf { it.positionSec > 0 }?.let {
+                    WatchProgressDto(card.id, it.id, it.positionSec, it.durationSec,
+                        seasonNum = it.seasonNum, episodeNum = it.episodeNum)
+                }
+        }
+
     /** Фильм из одного файла — без списка; несколько файлов фильма — «версии». */
     val showEpisodes: Boolean get() = (content?.seasons?.sumOf { it.episodes.size } ?: 0) > 1
 }
@@ -128,63 +141,102 @@ class DetailViewModel(
     private fun setContent(card: ContentDto, resetSeason: Boolean) {
         val step = _state.value.step
         val c = if (step == null) card else step.scope(card) ?: return toast("Выбранный сезон недоступен")
-        val target = EpisodeLogic.firstToPlay(c)
         _state.update { s ->
-            s.copy(
-                content = c,
-                playTarget = target,
-                playLabel = playLabel(c, target),
-                seasonIndex = if (resetSeason) EpisodeLogic.initialSeasonIndex(c) else s.seasonIndex.coerceIn(0, (c.seasons.size - 1).coerceAtLeast(0)),
-            )
+            val previous = if (resetSeason) null else s.content?.seasons?.getOrNull(s.seasonIndex)
+            val selected = previous?.let { old ->
+                c.seasons.indexOfFirst { it.seasonNum == old.seasonNum && it.folderIndex == old.folderIndex }
+                    .takeIf { it >= 0 }
+            }
+            s.withSelection(c, selected)
         }
+    }
+
+    private fun DetailUiState.withSelection(c: ContentDto, selected: Int?): DetailUiState {
+        val season = selected?.let { c.seasons.getOrNull(it) }
+        val target = if (season == null) EpisodeLogic.firstToPlay(c) else EpisodeLogic.firstInSeason(c, season)
+        return copy(
+            content = c,
+            playTarget = target,
+            playLabel = playLabel(c, target),
+            seasonIndex = selected ?: target?.let { EpisodeLogic.seasonIndexOf(c, it.id) } ?: 0,
+        )
     }
 
     private fun playLabel(c: ContentDto, target: EpisodeDto?): String {
         if (target == null) return "Нет видео"
         val start = (ProgressLogic.startPosition(target, c.watchProgress, c.isFilm) / 1000).toInt()
-        return when {
-            c.isFilm || !EpisodeLogic.isSeries(c) -> if (start > 0) "Продолжить (${formatTime(start)})" else "Смотреть"
-            start > 0 -> "Продолжить ${target.code()} (${formatTime(start)})"
-            else -> "Смотреть ${target.code()}"
+        val label = when {
+            c.isFilm || !EpisodeLogic.isSeries(c) -> ""
+            target.seasonNum == 0 && target.episodeNum == 0 -> {
+                val season = c.seasons[EpisodeLogic.seasonIndexOf(c, target.id)]
+                " выпуск ${season.episodes.indexOfFirst { it.id == target.id } + 1}"
+            }
+            else -> " ${target.code()}"
         }
+        return if (start > 0) "Продолжить$label (${formatTime(start)})" else "Смотреть$label"
     }
 
     /** Плеер сохранил прогресс — обновить локально без перезапроса (аналог onPlayerClosed веба). */
-    private fun applyProgress(ev: ProgressEvent) {
+    private suspend fun applyProgress(ev: ProgressEvent) {
         val c = _state.value.content ?: return
         val finished = ev.filmCompleted ?: ProgressLogic.isFinished(ev.positionSec, ev.durationSec)
+        val ep = c.seasons.firstNotNullOfOrNull { season -> season.episodes.firstOrNull { it.id == ev.episodeId } }
+            ?: return
+        val next = when {
+            !finished -> ep
+            ep.seasonNum == 0 -> EpisodeLogic.nextUnwatched(c, ep.id)
+            else -> EpisodeLogic.next(c, ep.id)
+        }
+        val progress = next?.let {
+            WatchProgressDto(
+                contentId = c.id, episodeId = it.id, seasonNum = it.seasonNum, episodeNum = it.episodeNum,
+                positionSec = if (finished) it.positionSec else ev.positionSec,
+                durationSec = if (finished) it.durationSec else ev.durationSec,
+            )
+        }
         val filmFinished = c.isFilm && finished
         val seasons = c.seasons.map { s ->
+            val previous = c.watchProgress?.takeIf { p -> s.episodes.any { it.id == p.episodeId } } ?: s.latestProgress
+            val latest = when {
+                filmFinished -> null
+                progress != null && s.episodes.any { it.id == progress.episodeId } -> progress
+                previous?.episodeId == ep.id -> null
+                else -> previous
+            }
             s.copy(
-                latestProgress = if (filmFinished) null else s.latestProgress,
+                latestProgress = latest,
                 episodes = s.episodes.map { e ->
                     when {
-                        e.id != ev.episodeId && !filmFinished -> e
-                        finished -> e.copy(watched = e.watched || e.id == ev.episodeId, positionSec = 0, durationSec = 0)
+                        e.id != ep.id && !filmFinished -> e
+                        finished -> e.copy(watched = e.watched || e.id == ep.id, positionSec = 0, durationSec = 0)
                         else -> e.copy(positionSec = ev.positionSec, durationSec = ev.durationSec)
                     }
                 },
             )
         }
-        var updated = c.copy(seasons = seasons)
-        val ep = EpisodeLogic.ordered(updated).firstOrNull { it.id == ev.episodeId }
-        val wp = if (finished) {
-            EpisodeLogic.next(updated, ev.episodeId)?.let { WatchProgressDto(episodeId = it.id, seasonNum = it.seasonNum, episodeNum = it.episodeNum) }
-        } else {
-            WatchProgressDto(
-                episodeId = ev.episodeId, positionSec = ev.positionSec, durationSec = ev.durationSec,
-                seasonNum = ep?.seasonNum ?: 0, episodeNum = ep?.episodeNum ?: 0,
-            )
-        }
-        updated = updated.copy(
-            watchProgress = wp,
+        // После последнего бонуса возвращаемся к начатой основной истории.
+        val restored = if (finished && ep.seasonNum == 0 && progress == null) {
+            val started = seasons.filter { it.seasonNum > 0 }.mapNotNull { it.latestProgress }
+            if (started.size <= 1) started.firstOrNull() else {
+                // Порядок сезонов не говорит, какой из них смотрели последним.
+                val latest = watch.progressFor(listOf(c.id))[c.id]
+                if (_state.value.content !== c) return
+                started.firstOrNull { it.episodeId == latest?.episodeId } ?: started.first()
+            }
+        } else null
+        val updated = c.copy(
+            seasons = seasons,
+            watchProgress = progress ?: restored,
             libraryStatus = ev.libraryStatus
-                ?: if (updated.libraryStatus.isEmpty() && ev.positionSec > 0) "watching" else updated.libraryStatus,
+                ?: if (c.libraryStatus.isEmpty() && ev.positionSec > 0) "watching" else c.libraryStatus,
         )
         setContent(updated, resetSeason = true)
     }
 
-    fun selectSeason(i: Int) = _state.update { it.copy(seasonIndex = i) }
+    fun selectSeason(i: Int) = _state.update { s ->
+        val card = s.content ?: return@update s
+        if (i in card.seasons.indices) s.withSelection(card, i) else s
+    }
 
     /** null — убрать из библиотеки. */
     fun setStatus(status: String?) {
@@ -231,7 +283,7 @@ class DetailViewModel(
                 is Result.Ok -> {
                     val cleared = c.copy(
                         watchProgress = null,
-                        seasons = c.seasons.map { s -> s.copy(episodes = s.episodes.map { it.copy(positionSec = 0, durationSec = 0) }) },
+                        seasons = c.seasons.map { s -> s.copy(latestProgress = null, episodes = s.episodes.map { it.copy(positionSec = 0, durationSec = 0) }) },
                     )
                     setContent(cleared, resetSeason = true)
                 }

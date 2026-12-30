@@ -69,6 +69,7 @@ class ReviewCountsTest {
             exec("DROP TABLE update_feed")
             exec("ALTER TABLE content DROP COLUMN comments_count")
             exec("ALTER TABLE content DROP COLUMN likes_count")
+            removeV6EpisodeColumns()
             exec("PRAGMA user_version = 1")
             Schema.migrate(this)
             assertEquals(Schema.version, int("PRAGMA user_version"))

@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -14,9 +15,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -74,18 +77,34 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
             val current = phoneTabs.firstOrNull { dest?.hasRoute(it.route::class) == true }
             val settings = dest?.hasRoute<Settings>() == true
             val cameras = dest?.hasRoute<Cameras>() == true
-            val video = dest?.hasRoute<Player>() == true || dest?.hasRoute<TvWatch>() == true ||
-                dest?.hasRoute<CameraWatch>() == true
+            val movie = dest?.hasRoute<Player>() == true
+            val live = dest?.hasRoute<TvWatch>() == true || dest?.hasRoute<CameraWatch>() == true
+            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            var mode by rememberSaveable(entry?.id) { mutableStateOf(MovieOrientation.AUTO) }
+            val fullscreen = movie && mode.fullscreen(landscape)
+            val immersive = live || fullscreen
+            val windowMode = remember(entry, fullscreen) {
+                MovieWindow(fullscreen) {
+                    mode = if (fullscreen) MovieOrientation.INLINE else MovieOrientation.FULL
+                }
+            }
+            val multiWindow = activity.isInMultiWindowMode
+            if (movie && !pip && !multiWindow && mode != MovieOrientation.AUTO) {
+                FollowMovieRotation(mode) { mode = MovieOrientation.AUTO }
+            }
             val keyboard = LocalSoftwareKeyboardController.current
             val detailScale = rememberUpdatedState(100)
-            LaunchedEffect(dest, pip) {
+            LaunchedEffect(dest, pip, mode, immersive, multiWindow) {
                 if (dest == null || pip) return@LaunchedEffect
-                val orientation = if (video) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                if (activity.requestedOrientation != orientation) activity.requestedOrientation = orientation
+                val orientation = when {
+                    live -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    movie -> mode.request
+                    else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                if (!multiWindow && activity.requestedOrientation != orientation) activity.requestedOrientation = orientation
                 val window = activity.window
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
-                if (video) {
+                if (immersive) {
                     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     bars.hide(WindowInsetsCompat.Type.systemBars())
                 } else {
@@ -94,7 +113,7 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                 }
             }
             BackHandler(current != null && current.route != Home) { nav.navigateTop(Home) }
-            val contentInsets = if (video) WindowInsets.displayCutout else WindowInsets.safeDrawing
+            val contentInsets = if (immersive || pip) WindowInsets.displayCutout else WindowInsets.safeDrawing
             Column(Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(contentInsets)) {
                 if (settings || cameras) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -118,21 +137,23 @@ internal fun PhoneApp(container: AppContainer, screens: AppScreens) {
                         PhoneIcon(Icons.Rounded.Settings, "Настройки") { nav.navigate(Settings) { launchSingleTop = true } }
                     }
                 }
-                NavHost(nav, startDestination = Home, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    composable<Home> { PhoneHome(nav) }
-                    composable<Catalog> { PhoneCatalog(nav) }
-                    composable<Search> { PhoneSearch(nav) }
-                    composable<Library> { PhoneLibrary(nav) }
-                    composable<Settings> { screens.settings(nav) }
-                    composable<Tv> { PhoneTv(nav, it) }
-                    composable<TvWatch> { TvWatchScreen(nav, it) }
-                    composable<Cameras> { parent ->
-                        CameraScreen(cameraGridViewModel(parent)) { id, onlyFavorites ->
-                            if (nav.currentBackStackEntry == parent) nav.navigate(CameraWatch(id, onlyFavorites))
+                CompositionLocalProvider(LocalMovieWindow provides windowMode) {
+                    NavHost(nav, startDestination = Home, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        composable<Home> { PhoneHome(nav) }
+                        composable<Catalog> { PhoneCatalog(nav) }
+                        composable<Search> { PhoneSearch(nav) }
+                        composable<Library> { PhoneLibrary(nav) }
+                        composable<Settings> { screens.settings(nav) }
+                        composable<Tv> { PhoneTv(nav, it) }
+                        composable<TvWatch> { TvWatchScreen(nav, it) }
+                        composable<Cameras> { parent ->
+                            CameraScreen(cameraGridViewModel(parent)) { id, onlyFavorites ->
+                                if (nav.currentBackStackEntry == parent) nav.navigate(CameraWatch(id, onlyFavorites))
+                            }
                         }
+                        composable<CameraWatch> { CameraWatchScreen(nav, it) }
+                        mediaDestinations(nav, screens, detailScale)
                     }
-                    composable<CameraWatch> { CameraWatchScreen(nav, it) }
-                    mediaDestinations(nav, screens, detailScale)
                 }
                 if (current != null && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                     PhoneNavigation(current) {

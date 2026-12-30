@@ -106,6 +106,44 @@ class SkipLogicTest {
 }
 
 class EpisodeLogicTest {
+    private fun mixed(wp: Int? = null, done: Boolean = false) = ContentDto(
+        contentType = "series",
+        seasons = listOf(
+            SeasonDto(seasonNum = 0, title = "Неудавшиеся дубли и доп. материалы",
+                episodes = listOf(ep(8, 0, 0), ep(9, 0, 0))),
+            SeasonDto(seasonNum = 1, episodes = listOf(ep(1, 1, 0, done), ep(2, 1, 1, done))),
+            SeasonDto(seasonNum = 12, episodes = listOf(ep(3, 12, 24, done))),
+        ),
+        watchProgress = wp?.let { WatchProgressDto(episodeId = it) },
+    )
+
+    @Test fun numberedSeasonsLeadEvenWithAZeroEpisodeAndAfterTheFinale() {
+        val card = mixed()
+        assertEquals(listOf(1, 2, 3, 8, 9), EpisodeLogic.ordered(card).map { it.id })
+        assertEquals(1, EpisodeLogic.firstToPlay(card)?.id)
+        assertEquals(2, EpisodeLogic.next(card, 1)?.id)
+        assertEquals(1, EpisodeLogic.prev(card, 2)?.id)
+        assertEquals(1, EpisodeLogic.firstToPlay(mixed(done = true))?.id)
+        assertEquals(1, EpisodeLogic.firstToPlay(mixed(wp = 999))?.id)
+    }
+
+    @Test fun extrasResumeByFileButNeverCrossIntoTheMainStory() {
+        val card = mixed(wp = 9)
+        assertEquals(9, EpisodeLogic.firstToPlay(card)?.id)
+        assertEquals(9, EpisodeLogic.next(card, 8)?.id)
+        assertEquals(8, EpisodeLogic.prev(card, 9)?.id)
+        assertNull(EpisodeLogic.next(card, 9))
+        assertNull(EpisodeLogic.prev(card, 1))
+        assertNull(EpisodeLogic.next(card, 3))
+        assertNull(EpisodeLogic.prev(card, 8))
+    }
+
+    @Test fun onlyZeroSeasonStillPlaysWhenOtherSeasonsAreEmpty() {
+        val card = mixed().copy(seasons = listOf(mixed().seasons.first(), SeasonDto(seasonNum = 1)))
+        assertEquals(8, EpisodeLogic.firstToPlay(card)?.id)
+        assertEquals(9, EpisodeLogic.next(card, 8)?.id)
+    }
+
     @Test fun filmHasNoNext() {
         val film = ApiJson.decodeFromString<ContentDto>(fixture("detail_film.json"))
         val e = film.seasons[0].episodes[0]

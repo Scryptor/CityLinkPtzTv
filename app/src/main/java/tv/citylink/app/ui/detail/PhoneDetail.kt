@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import tv.citylink.app.data.ReviewState
 import tv.citylink.app.data.api.dto.ContentDto
 import tv.citylink.app.data.api.dto.EpisodeDto
 import tv.citylink.app.data.api.dto.SeasonDto
+import tv.citylink.app.domain.episodeLabel
 import tv.citylink.app.ui.LocalAppContainer
 import tv.citylink.app.ui.components.Badge
 import tv.citylink.app.ui.components.cardBadges
@@ -90,7 +92,9 @@ internal fun PhoneDetail(
                             onPlay(target)
                         }
                     } else Text("Видео недоступно", color = Palette.TextDim)
-                    cardBadges(card).progress?.let { ProgressLine(it) }
+                    state.playProgress?.takeIf { it.positionSec > 0 && it.durationSec > 0 }?.let {
+                        ProgressLine((it.positionSec.toFloat() / it.durationSec).coerceIn(0f, 1f))
+                    }
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PhoneButton(STATUS_LABELS[card.libraryStatus] ?: "В библиотеку",
@@ -111,17 +115,7 @@ internal fun PhoneDetail(
                         if (card.watchProgress != null) PhoneButton("Сбросить прогресс", onClick = onReset)
                     }
                     if (step == null) FilmDetailActions(card, onFilm)
-                    if (card.description.isNotBlank()) {
-                        var expanded by rememberSaveable { mutableStateOf(false) }
-                        var overflow by remember { mutableStateOf(false) }
-                        Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
-                            Text(card.description, color = Palette.Text, fontSize = 15.sp, lineHeight = 22.sp,
-                                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                                onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
-                            if (expanded || overflow) Text(if (expanded) "Свернуть" else "Подробнее",
-                                Modifier.padding(top = 4.dp), fontSize = 14.sp, color = PhoneGreen)
-                        }
-                    }
+                    PhoneDescription(card.description)
                 }
             }
             if (state.showEpisodes || !card.isFilm) {
@@ -158,19 +152,78 @@ private fun PhoneSynopsis(card: ContentDto, likes: Int?) {
     }
 }
 
+@Composable
+internal fun PhoneDescription(description: String) {
+    if (description.isBlank()) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var overflow by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable(enabled = expanded || overflow) { expanded = !expanded }) {
+        Text(description, color = Palette.Text, fontSize = 15.sp, lineHeight = 22.sp,
+            maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
+        if (expanded || overflow) Text(if (expanded) "Свернуть" else "Подробнее",
+            Modifier.padding(top = 4.dp), fontSize = 14.sp, color = PhoneGreen)
+    }
+}
+
+private fun SeasonDto.phoneName(): String =
+    title.ifBlank { if (seasonNum == 0) "Дополнительно" else "Сезон $seasonNum" }
+
+@Composable
+private fun PhoneSeasonPicker(seasons: List<SeasonDto>, index: Int, select: (Int) -> Unit) {
+    val selected = seasons[index]
+    val regular = seasons.filter { it.seasonNum > 0 }
+    val suffix = if (selected.seasonNum > 0 && selected.phoneName() == "Сезон ${selected.seasonNum}" &&
+        regular.indices.all { regular[it].seasonNum == it + 1 }) " из ${regular.size}" else ""
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp))
+            .background(Palette.Card).clickable { open = true }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(selected.phoneName() + suffix, Modifier.weight(1f), color = PhoneGreen,
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Rounded.ExpandMore, "Выбрать сезон", tint = PhoneGreen)
+    }
+    if (open) Dialog(onDismissRequest = { open = false }) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).background(Palette.Surface, RoundedCornerShape(18.dp))
+            .padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Выберите сезон", Modifier.weight(1f).padding(start = 10.dp), color = Palette.Text,
+                    fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                PhoneIcon(Icons.Rounded.Close, "Закрыть") { open = false }
+            }
+            LazyColumn(Modifier.weight(1f, fill = false), state = rememberLazyListState((index - 1).coerceAtLeast(0))) {
+                itemsIndexed(seasons) { i, season ->
+                    val active = i == index
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .then(if (active) Modifier.background(PhoneGreen.copy(.13f)) else Modifier)
+                        .clickable { open = false; select(i) }.heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(season.phoneName(), Modifier.weight(1f), fontSize = 16.sp,
+                            color = if (active) PhoneGreen else Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (active) Icon(Icons.Rounded.Check, "Выбран", tint = PhoneGreen)
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal fun LazyListScope.phoneEpisodes(
     card: ContentDto,
     index: Int,
     target: EpisodeDto?,
     select: (Int) -> Unit,
-    edit: (SeasonDto) -> Unit,
+    edit: ((SeasonDto) -> Unit)?,
     play: (EpisodeDto) -> Unit,
 ) {
     val season = card.seasons.getOrNull(index) ?: return
     if (card.seasons.size > 1) item("seasons") {
-        PhoneTabs(card.seasons.mapIndexed { i, s -> i to s.title.ifBlank { "Сезон ${s.seasonNum}" } }, index, select)
+        PhoneSeasonPicker(card.seasons, index, select)
     }
-    if (!card.isFilm) item("skip") {
+    if (!card.isFilm && edit != null) item("skip") {
         PhoneButton("Заставка и титры", Modifier.padding(horizontal = 16.dp), icon = Icons.Rounded.SkipNext,
             active = season.skipSegment != null) { edit(season) }
     }
@@ -183,11 +236,13 @@ internal fun LazyListScope.phoneEpisodes(
                 Icon(if (episode.watched) Icons.Rounded.CheckCircle else Icons.Rounded.PlayCircle,
                     if (episode.watched) "Просмотрено" else null, tint = if (current || episode.watched) PhoneGreen else Palette.Text)
                 Column(Modifier.weight(1f)) {
-                    Text(if (card.isFilm) "Версия ${i + 1}" else "Серия ${episode.episodeNum}",
-                        color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (card.isFilm) "Версия ${i + 1}" else episode.episodeLabel(i + 1),
+                        color = Palette.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val meta = listOf(episode.quality, episode.translation, episode.fileSize)
                         .filter { it.isNotBlank() }.joinToString(" · ")
-                    if (meta.isNotBlank()) Text(meta, color = Palette.TextDim, fontSize = 13.sp)
+                    if (meta.isNotBlank()) Text(meta, color = Palette.TextDim, fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (episode.durationSec > 0) Text(formatTime(episode.durationSec), color = Palette.TextDim, fontSize = 12.sp)
             }

@@ -15,6 +15,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -62,6 +65,21 @@ class EpisodesRowTest {
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test fun longEpisodeTitleIsEllipsizedInsideTvTileWithoutLosingItsCheckmark() {
+        val episode = EpisodeDto(id = 1, seasonNum = 4, episodeNum = 0, watched = true,
+            sourceTitle = "Название ".repeat(80), translation = "Озвучка ".repeat(30))
+        val season = SeasonDto(id = 4, seasonNum = 4, episodes = listOf(episode))
+        val series = ContentDto(contentType = "series", seasons = listOf(season))
+        compose.setContent { CityLinkTheme { EpisodesRow(series, season, episode) { played = it.id } } }
+        val label = compose.onNodeWithText("Серия 0 — Название", substring = true, useUnmergedTree = true)
+        val result = mutableListOf<TextLayoutResult>()
+        label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
+        assertEquals(2, result.single().lineCount)
+        assertEquals(true, result.single().isLineEllipsized(1))
+        val check = compose.onNodeWithText("✓", substring = true, useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(true, check.boundsInRoot.width > 0 && check.boundsInRoot.left >= label.fetchSemanticsNode().boundsInRoot.right)
     }
 
     @Test fun changingSeasonDropsOldEpisodeFocus() {

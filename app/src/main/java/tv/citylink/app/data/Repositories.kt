@@ -14,6 +14,7 @@ import tv.citylink.app.data.api.dto.SkipSaveRequest
 import tv.citylink.app.data.api.dto.SkipSegmentDto
 import tv.citylink.app.data.api.dto.StreamResponse
 import tv.citylink.app.data.api.dto.WatchProgressDto
+import tv.citylink.app.domain.EpisodeLogic
 
 data class ProgressEvent(
     val contentId: Int,
@@ -69,9 +70,9 @@ class ContentRepository(
     /** Фоновая синхронизация (автономный режим) принесла новые данные. */
     val dataChanged: Flow<Unit> = emptyFlow(),
 ) {
-    suspend fun detail(id: Int): Result<ContentDto> = runCatchingApi { api.content(id) }
-    suspend fun resolve(item: ContentDto): Result<ContentDto> = runCatchingApi { api.resolve(item) }
-    suspend fun refresh(id: Int): Result<ContentDto> = runCatchingApi { api.refresh(id) }
+    suspend fun detail(id: Int): Result<ContentDto> = runCatchingApi { EpisodeLogic.inDisplayOrder(api.content(id)) }
+    suspend fun resolve(item: ContentDto): Result<ContentDto> = runCatchingApi { EpisodeLogic.inDisplayOrder(api.resolve(item)) }
+    suspend fun refresh(id: Int): Result<ContentDto> = runCatchingApi { EpisodeLogic.inDisplayOrder(api.refresh(id)) }
     suspend fun updates(page: Int): Result<List<ContentDto>> = runCatchingApi { api.updates(page).items }
 
     /** `true` — запущена, `false` — уже идёт (429). */

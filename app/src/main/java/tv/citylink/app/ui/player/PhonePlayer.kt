@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +37,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import tv.citylink.app.ui.detail.formatTime
+import tv.citylink.app.ui.phone.MovieWindow
 import tv.citylink.app.ui.phone.PhoneGreen
 import tv.citylink.app.ui.phone.PhoneIcon
 import tv.citylink.app.ui.phone.ProgressLine
@@ -45,7 +47,14 @@ import kotlin.math.roundToInt
 private enum class Gesture { SEEK, BRIGHTNESS, VOLUME }
 
 @Composable
-internal fun PhonePlayer(state: PlayerUiState, vm: PlayerViewModel, player: Player) {
+internal fun PhonePlayer(
+    state: PlayerUiState,
+    vm: PlayerViewModel,
+    player: Player,
+    movie: MovieWindow,
+    locked: Boolean,
+    setLocked: (Boolean) -> Unit,
+) {
     val activity = LocalContext.current as Activity
     val window = activity.window
     val originalBrightness = remember(window) { window.attributes.screenBrightness }
@@ -56,7 +65,6 @@ internal fun PhonePlayer(state: PlayerUiState, vm: PlayerViewModel, player: Play
     var volume by rememberSaveable { mutableFloatStateOf(player.volume) }
     LaunchedEffect(player) { player.volume = volume }
 
-    var locked by rememberSaveable { mutableStateOf(false) }
     var showLock by remember { mutableIntStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackVersion by remember { mutableIntStateOf(0) }
@@ -74,7 +82,7 @@ internal fun PhonePlayer(state: PlayerUiState, vm: PlayerViewModel, player: Play
         }
     }
     fun unlock() {
-        locked = false
+        setLocked(false)
         if (!state.controlsVisible) vm.onVideoTap()
     }
     BackHandler(locked && !state.modalVisible) { unlock() }
@@ -164,8 +172,8 @@ internal fun PhonePlayer(state: PlayerUiState, vm: PlayerViewModel, player: Play
             })
 
         if (state.controlsVisible) {
-            PhoneHud(state, vm, activity) {
-                locked = true
+            PhoneHud(state, vm, activity, movie) {
+                setLocked(true)
                 showLock++
                 vm.onVideoTap()
             }
@@ -178,17 +186,28 @@ internal fun PhonePlayer(state: PlayerUiState, vm: PlayerViewModel, player: Play
 }
 
 @Composable
-private fun PhoneHud(state: PlayerUiState, vm: PlayerViewModel, activity: Activity, lock: () -> Unit) {
+private fun PhoneHud(state: PlayerUiState, vm: PlayerViewModel, activity: Activity, movie: MovieWindow, lock: () -> Unit) {
+    val inline = !movie.fullscreen
     val canPip = remember(activity) {
         activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Black.copy(.78f), .36f to Color.Black.copy(.17f),
         .60f to Color.Black.copy(.17f), 1f to Color.Black.copy(.84f),
-    )).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    )).padding(horizontal = if (inline) 4.dp else 12.dp, vertical = if (inline) 0.dp else 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, "Выйти из плеера", onClick = vm::onExitTap)
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            PhoneIcon(Icons.AutoMirrored.Filled.ArrowBack, if (inline) "Выйти из плеера" else "Вернуться к описанию",
+                onClick = if (inline) vm::onExitTap else movie.toggle)
+            if (inline) {
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.height(48.dp).widthIn(min = 48.dp, max = 62.dp).clickable(role = Role.Button) {
+                    vm.onControlTap(PlayerButton.SPEED)
+                }, contentAlignment = Alignment.Center) {
+                    Text(state.speedLabel + "×", color = Color.White, fontSize = 14.sp, maxLines = 1)
+                }
+                PhoneIcon(Icons.AutoMirrored.Rounded.VolumeUp, if (state.mono) "Отключить моно" else "Включить моно",
+                    color = if (state.mono) PhoneGreen else Color.White) { vm.onControlTap(PlayerButton.MONO) }
+            } else Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(state.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (state.subtitle.isNotBlank()) Text(state.subtitle, color = Color.White, fontSize = 13.sp,
@@ -204,14 +223,14 @@ private fun PhoneHud(state: PlayerUiState, vm: PlayerViewModel, activity: Activi
             PhoneIcon(Icons.Rounded.LockOpen, "Заблокировать экран", onClick = lock)
         }
         if (state.seekTarget == null) {
-            Row(Modifier.align(Alignment.Center).padding(bottom = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.Center).padding(bottom = if (inline) 0.dp else 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (inline) 6.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (PlayerButton.PREV !in state.buttons && PlayerButton.NEXT in state.buttons) Spacer(Modifier.size(48.dp))
                 if (PlayerButton.PREV in state.buttons) PhoneIcon(Icons.Rounded.SkipPrevious, "Предыдущая серия") {
                     vm.onControlTap(PlayerButton.PREV)
                 }
                 PhoneIcon(Icons.Rounded.Replay10, "Назад на 10 секунд") { vm.phoneSkip(false) }
-                Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White).clickable(role = Role.Button) {
+                Box(Modifier.size(if (inline) 52.dp else 62.dp).clip(CircleShape).background(Color.White).clickable(role = Role.Button) {
                     vm.onControlTap(PlayerButton.PLAY_PAUSE)
                 }, contentAlignment = Alignment.Center) {
                     Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -229,7 +248,7 @@ private fun PhoneHud(state: PlayerUiState, vm: PlayerViewModel, activity: Activi
                 Modifier.align(Alignment.Center).background(Color.Black.copy(.7f), RoundedCornerShape(12.dp))
                     .padding(14.dp), color = Color.White, fontSize = 22.sp)
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (inline) 6.dp else 10.dp)) {
             val time = state.seekTarget ?: state.positionMs
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime((time / 1000).toInt()), fontSize = 14.sp, color = Color.White)
@@ -238,8 +257,10 @@ private fun PhoneHud(state: PlayerUiState, vm: PlayerViewModel, activity: Activi
                     ProgressLine(time / state.durationMs.coerceAtLeast(1).toFloat())
                 }
                 Text(formatTime((state.durationMs / 1000).coerceAtLeast(0).toInt()), fontSize = 14.sp, color = Color.White)
+                PhoneIcon(if (inline) Icons.Rounded.Fullscreen else Icons.Rounded.FullscreenExit,
+                    if (inline) "На весь экран" else "Выйти из полноэкранного режима", onClick = movie.toggle)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            if (!inline) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 for (button in state.buttons) {
                     val title = when (button) {
                         PlayerButton.EPISODES -> "Серии"

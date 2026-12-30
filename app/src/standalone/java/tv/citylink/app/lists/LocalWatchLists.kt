@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import tv.citylink.app.data.ImportRow
 import tv.citylink.app.data.ListTitle
+import tv.citylink.app.domain.EpisodeLogic
 import tv.citylink.app.data.WatchLists
 import tv.citylink.app.data.SearchPage
 import tv.citylink.app.data.api.dto.ContentDto
@@ -62,7 +63,7 @@ internal class LocalWatchLists(
         if (card.isFilm) return emptyList()
         return catalog.filelist(site, card.sourceId).data.filter { season ->
             season.files.any { it.converted && it.convertedUrl.isNotBlank() }
-        }.map { it.season }.distinct().sorted()
+        }.map { it.season }.distinct().sortedWith(EpisodeLogic.seasonOrder)
     }
 
     // Соседние сезоны и карточка могут одновременно запросить первую загрузку одного сериала.

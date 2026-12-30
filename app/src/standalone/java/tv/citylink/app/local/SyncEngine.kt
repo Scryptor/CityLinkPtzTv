@@ -126,7 +126,12 @@ class SyncEngine(
     private suspend fun syncFilelist(client: KareliaClient, site: Site, videoId: Int, contentId: Int) {
         val fl = client.filelist(site, videoId)
         db.write {
+            var nextFolder = 0
             for (season in fl.data) {
+                // Номер 0 может принадлежать нескольким папкам. Не создаём новые
+                // физические сезоны и не меняем ключи прогресса или разметки.
+                val separateFolder = site != Site.VIDEO && season.season == 0
+                val folder = if (separateFolder) nextFolder++ else 0
                 val seasonId = one(
                     """INSERT INTO seasons (content_id, season_num, title) VALUES (?, ?, ?)
                        ON CONFLICT (content_id, season_num) DO UPDATE SET title = excluded.title
@@ -139,15 +144,23 @@ class SyncEngine(
                 for (f in files.values) {
                     exec(
                         """INSERT INTO episodes (content_id, season_id, source_file_id, season_num, episode_num,
-                               title, quality, translation, hls_url, file_size)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               title, quality, translation, hls_url, file_size, source_title, folder_index, folder_title)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                            ON CONFLICT (content_id, source_file_id) DO UPDATE SET
                                hls_url = excluded.hls_url, quality = excluded.quality,
-                               translation = excluded.translation, file_size = excluded.file_size
-                           WHERE episodes.hls_url IS NOT excluded.hls_url OR episodes.quality IS NOT excluded.quality
-                              OR episodes.translation IS NOT excluded.translation OR episodes.file_size IS NOT excluded.file_size""",
-                        contentId, seasonId, f.id, f.season, f.episode,
+                               translation = excluded.translation, file_size = excluded.file_size,
+                               title = excluded.title, source_title = excluded.source_title,
+                               folder_index = excluded.folder_index, folder_title = excluded.folder_title,
+                               season_id = excluded.season_id, season_num = excluded.season_num, episode_num = excluded.episode_num
+                           WHERE (episodes.hls_url,episodes.quality,episodes.translation,episodes.file_size,
+                                  episodes.title,episodes.source_title,episodes.folder_index,episodes.folder_title,
+                                  episodes.season_id,episodes.season_num,episodes.episode_num) IS NOT
+                                 (excluded.hls_url,excluded.quality,excluded.translation,excluded.file_size,
+                                  excluded.title,excluded.source_title,excluded.folder_index,excluded.folder_title,
+                                  excluded.season_id,excluded.season_num,excluded.episode_num)""",
+                        contentId, seasonId, f.id, season.season, f.episode,
                         f.filename, f.qualityTypeString, f.translation, f.convertedUrl, f.sizeText,
+                        f.title, folder, if (separateFolder) season.title else "",
                     )
                 }
             }
@@ -156,8 +169,8 @@ class SyncEngine(
         }
     }
 
-    suspend fun hasEpisodes(contentId: Int): Boolean =
-        db.read { long("SELECT 1 FROM episodes WHERE content_id = ? LIMIT 1", contentId) != null }
+    suspend fun hasFileMetadata(contentId: Int): Boolean =
+        db.read { int("SELECT $FILES_READY FROM content c WHERE c.id = ?", contentId) == 1 }
 
     /** Detail при наличии эпизодов: ответ сразу, досинхронизация — фоном (stale-while-revalidate). */
     fun onDemandInBackground(contentId: Int) {
@@ -175,12 +188,12 @@ class SyncEngine(
                 one(
                     """SELECT c.source_site, c.source_id, c.updated_at, c.title, c.image_hash, c.description,
                               (SELECT COUNT(*) FROM content_countries WHERE content_id = c.id),
-                              (SELECT COUNT(*) FROM episodes WHERE content_id = c.id)
+                              $FILES_READY
                        FROM content c WHERE c.id = ?""", contentId,
-                ) { r -> OnDemandState(Site.of(r.str(0)), r.int(1), r.long(2), r.str(3), r.str(4), r.str(5), r.int(6), r.int(7)) }
+                ) { r -> OnDemandState(Site.of(r.str(0)), r.int(1), r.long(2), r.str(3), r.str(4), r.str(5), r.int(6), r.bool(7)) }
             } ?: return
             val site = st.site ?: return
-            val needsFiles = st.episodes == 0 || clock.wall() - st.updatedAt >= ON_DEMAND_STALE_MS
+            val needsFiles = !st.filesReady || clock.wall() - st.updatedAt >= ON_DEMAND_STALE_MS
             val needsMetadata = needsFiles || st.title.isEmpty() || st.imageHash.isEmpty() ||
                 st.description.isEmpty() || st.countries == 0
 
@@ -234,7 +247,7 @@ class SyncEngine(
     private data class OnDemandState(
         val site: Site?, val sourceId: Int, val updatedAt: Long,
         val title: String, val imageHash: String, val description: String,
-        val countries: Int, val episodes: Int,
+        val countries: Int, val filesReady: Boolean,
     )
 
     private suspend fun logErrors(what: String, block: suspend () -> Unit) {
@@ -249,6 +262,12 @@ class SyncEngine(
 
     companion object {
         private const val TAG = "SyncEngine"
+        // У старого кеша сериалов source_title = NULL. У фильмов показываем версии
+        // без подписей серий, поэтому после миграции их можно сразу открыть.
+        private const val FILES_READY = """EXISTS (
+            SELECT 1 FROM episodes e WHERE e.content_id=c.id
+            AND (c.content_type='film' OR e.source_title IS NOT NULL)
+        )"""
         const val FRESH_UPDATE_MS = 6 * 3_600_000L
         const val ON_DEMAND_STALE_MS = 3_600_000L
     }

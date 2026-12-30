@@ -40,8 +40,7 @@ import tv.citylink.app.player.EpisodeVoiceState
 import tv.citylink.app.player.EpisodeVoiceStatus
 import tv.citylink.app.player.PlaybackEngine
 import tv.citylink.app.player.ProgressSaver
-import tv.citylink.app.player.VIDEO_FILE_EXTENSION
-import tv.citylink.app.ui.detail.code
+import tv.citylink.app.domain.episodeLabel
 
 enum class PlayerKey { LEFT, RIGHT, UP, DOWN, ENTER, BACK, PLAY_PAUSE, NEXT, PREV }
 
@@ -55,9 +54,12 @@ data class PanelUi(val seasons: List<SeasonDto>, val seasonIndex: Int, val episo
 /** Режим разметки заставки (↓ в плеере). */
 data class MarkUi(val step: MarkStep, val p1: Int, val p2: Int, val choice: MarkType, val positionSec: Int, val durationSec: Int)
 
+data class CurrentVideo(val card: ContentDto, val episode: EpisodeDto)
+
 data class PlayerUiState(
     val title: String = "",
     val subtitle: String = "",
+    val currentVideo: CurrentVideo? = null,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val playing: Boolean = false,
@@ -151,7 +153,7 @@ class PlayerViewModel(
     ) { ep, pos, dur, filmCompleted ->
         val saved = watch.saveProgress(contentId, ep, pos, dur, filmCompleted) is Result.Ok
         if (saved && step != null && (filmCompleted ?: ProgressLogic.isFinished(pos, dur)) &&
-            content?.let { EpisodeLogic.next(it, ep) == null } == true
+            content?.let { EpisodeLogic.endsStory(it, ep) } == true
         ) {
             lists?.finish(listEntryId)
         }
@@ -250,7 +252,7 @@ class PlayerViewModel(
     private fun currentSeason(): SeasonDto? {
         val c = content ?: return null
         val ep = episode ?: return null
-        return c.seasons.firstOrNull { it.id == ep.seasonId } ?: c.seasons.firstOrNull { it.seasonNum == ep.seasonNum }
+        return c.seasons.firstOrNull { it.seasonNum == ep.seasonNum && it.folderIndex == ep.folderIndex }
     }
 
     private fun checkSkip() {
@@ -323,12 +325,13 @@ class PlayerViewModel(
             decoderRetries = 0
             outroDone = false
             clearSkip()
-            val title = ep.title.takeIf { it.isNotBlank() && !VIDEO_FILE_EXTENSION.containsMatchIn(it) }
+            val ordinal = currentSeason()?.episodes?.indexOfFirst { it.id == ep.id }?.plus(1) ?: 1
             val series = EpisodeLogic.isSeries(c)
             _state.update {
                 it.copy(
                     title = c.title,
-                    subtitle = if (series) ep.code() + (title?.let { t -> " — $t" } ?: "") else "",
+                    currentVideo = CurrentVideo(c, ep),
+                    subtitle = if (series) ep.episodeLabel(ordinal, compact = true) else "",
                     isSeries = series,
                     buttons = buttonsFor(c),
                     error = null,
@@ -415,7 +418,7 @@ class PlayerViewModel(
         val c = content ?: return
         val ep = episode ?: return
         val next = EpisodeLogic.next(c, ep.id)
-        val finalItem = c.isFilm || (step != null && next == null)
+        val finalItem = c.isFilm || (step != null && next == null && EpisodeLogic.endsStory(c, ep.id))
         // До первого suspend: во время сохранения движок может прислать ещё одну паузу
         // с позицией за долю секунды до конца. Она не должна отменить досмотр.
         if (finalItem) {
@@ -729,6 +732,19 @@ class PlayerViewModel(
             PlayerKey.PLAY_PAUSE -> togglePlay()
             else -> Unit
         }
+    }
+
+    /** Выбор под видео на телефоне. Доступны только файлы текущего пункта подборки. */
+    fun onInlineEpisode(episodeId: Int) {
+        val s = _state.value
+        if (s.exit || leaving || loading || s.modalVisible || !phoneVisible.value) return
+        val target = content?.seasons?.firstNotNullOfOrNull { season ->
+            season.episodes.firstOrNull { it.id == episodeId }
+        } ?: return
+        if (target.id == episode?.id) return
+        onTouchSeekEnd(commit = false)
+        seek.commitNow()
+        selectEpisode(target)
     }
 
     fun onEpisodeTap(episodeId: Int) {

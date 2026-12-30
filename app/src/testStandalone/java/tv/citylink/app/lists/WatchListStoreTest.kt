@@ -21,6 +21,7 @@ class WatchListStoreTest {
         reopen().write {
             exec("DROP TABLE IF EXISTS watch_items")
             exec("DROP TABLE IF EXISTS watch_lists")
+            removeV6EpisodeColumns()
             exec("PRAGMA user_version = 3")
             val id = upsertCard(Site.VIDEO, ContentDto(sourceId = 8103, title = "Мстители", year = 2012, ratingKpId = "263531"), 1)
             exec("INSERT INTO user_library(content_id,status,rating,manual,added_at,updated_at) VALUES(?, 'completed', 9, 1, 1, 1)", id)
@@ -60,9 +61,18 @@ class WatchListStoreTest {
             exec("DELETE FROM watch_items")
             exec("UPDATE watch_lists SET name='Marvel · Короткий список'")
             appendTitles(1, marvelTitles.filter { it.sourceId in originalIds })
-            exec("PRAGMA user_version=4")
         }
         return WatchListStore(db)
+    }
+
+    private suspend fun upgradeFromV4(path: String): WatchListStore {
+        // Сначала готовим пользовательские записи через текущий DAO, затем
+        // возвращаем схему к v4 непосредственно перед проверкой миграции.
+        LocalDb(JdbcDriver(), path).write {
+            removeV6EpisodeColumns()
+            exec("PRAGMA user_version=4")
+        }
+        return WatchListStore(LocalDb(JdbcDriver(), path))
     }
 
     @Test fun expandsInPlacePreservingPlaybackAndCustomNotesOnUpgradeFrom033() = runBlocking {
@@ -76,7 +86,7 @@ class WatchListStoreTest {
         val personal = old.create("Мой выбор", before.entries.take(2).map { it.item })
         val savedCopy = old.lists().single { it.id == personal }
         fun reopen() = WatchListStore(LocalDb(JdbcDriver(),path))
-        val after = reopen().lists()
+        val after = upgradeFromV4(path).lists()
         assertEquals(2, after.size)
         val updated = after.single { it.id == before.id }
         assertEquals(savedCopy, after.single { it.id == personal })
@@ -96,7 +106,7 @@ class WatchListStoreTest {
             if (deleted) old.delete(1) else old.rename(1,"Смотрим с семьёй")
             old.create("Marvel · Короткий список", marvelTitles.take(1))
             val before = old.lists()
-            assertEquals(before, WatchListStore(LocalDb(JdbcDriver(),path)).lists())
+            assertEquals(before, upgradeFromV4(path).lists())
         }
     }
 
@@ -109,7 +119,7 @@ class WatchListStoreTest {
         val extra = ListTitle("video", 989898, "Мой фильм", 2020)
         old.add(1, listOf(extra, ListTitle("video", 4627, "Железный человек 2",2010,"411924")))
         val before = old.lists().single()
-        val updated = WatchListStore(LocalDb(JdbcDriver(),path)).lists().single()
+        val updated = upgradeFromV4(path).lists().single()
         assertEquals(before.entries.map { it.id }, updated.entries.filter { row -> before.entries.any { it.id == row.id } }.map { it.id })
         assertFalse(updated.entries.any { it.item.sourceId == 6235 })
         assertEquals(1, updated.entries.count { it.item.sourceId == 4627 })
@@ -123,7 +133,7 @@ class WatchListStoreTest {
         val id = old.lists().single().entries.last().id
         old.move(id,2)
         old.note(id,"Не пропустить титры")
-        val entries = WatchListStore(LocalDb(JdbcDriver(),path)).lists().single().entries
+        val entries = upgradeFromV4(path).lists().single().entries
         assertEquals(marvelTitles.map { it.key },entries.map { it.item.key })
         assertEquals(id,entries[2].id)
         assertEquals("Не пропустить титры",entries[2].item.note)
