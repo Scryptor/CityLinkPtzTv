@@ -145,6 +145,12 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
     ) {
         if (!phone) {
             VideoSurface(player)
+            if (!touchLayout && !state.exit && !state.modalVisible) {
+                TvSeekPreview(
+                    container.okHttp, player.currentMediaItem?.localConfiguration?.uri?.toString(),
+                    state.seekTarget, state.positionMs,
+                )
+            }
             Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
             PlayerOverlay(state, vm, touchLayout)
         } else {
