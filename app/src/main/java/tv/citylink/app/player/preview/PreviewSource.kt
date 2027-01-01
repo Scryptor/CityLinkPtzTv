@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
 
 internal data class PreviewFrame(val timeMs: Long, val bytes: Int)
 
-internal class PreviewIndex private constructor(private val frames: List<PreviewFrame>) {
+internal class PreviewIndex private constructor(private val frames: List<PreviewFrame>, val durationMs: Long) {
     fun nearest(targetMs: Long): PreviewFrame {
         val i = frames.binarySearchBy(targetMs) { it.timeMs }
         if (i >= 0) return frames[i]
@@ -31,14 +31,22 @@ internal class PreviewIndex private constructor(private val frames: List<Preview
         // У karelia.pro смещения BYTERANGE бывают сквозными по всему фильму, а URI
         // указывает на один последний .ts. Используем только длительность и размер.
         fun parse(text: String): PreviewIndex? {
-            if (!text.startsWith("#EXTM3U") || !text.contains("#EXT-X-I-FRAMES-ONLY") ||
-                !text.contains("#EXT-X-PLAYLIST-TYPE:VOD") || text.contains("#EXT-X-KEY:")) return null
+            val lines = text.lineSequence().iterator()
+            if (!lines.hasNext() || lines.next() != "#EXTM3U") return null
+            var vod = false
+            var keyframes = false
+            var end = false
             val frames = ArrayList<PreviewFrame>()
             var timeUs = 0L
             var durationUs = 0L
             var size = 0
-            for (line in text.lineSequence()) {
+            for (line in lines) {
+                if (line.isBlank()) continue
+                if (end) return null
                 when {
+                    line == "#EXT-X-PLAYLIST-TYPE:VOD" -> vod = true
+                    line == "#EXT-X-I-FRAMES-ONLY" -> keyframes = true
+                    line.startsWith("#EXT-X-KEY:") -> return null
                     line.startsWith("#EXTINF:") -> {
                         if (durationUs != 0L) return null
                         val seconds = line.substringAfter(':').substringBefore(',').toDoubleOrNull() ?: return null
@@ -50,9 +58,8 @@ internal class PreviewIndex private constructor(private val frames: List<Preview
                         size = line.substringAfter(':').substringBefore('@').toIntOrNull() ?: return null
                         if (size <= 0) return null
                     }
-                    line == "#EXT-X-ENDLIST" ->
-                        return if (frames.isNotEmpty() && durationUs == 0L) PreviewIndex(frames) else null
-                    line.isNotBlank() && !line.startsWith('#') -> {
+                    line == "#EXT-X-ENDLIST" -> end = true
+                    !line.startsWith('#') -> {
                         if (durationUs == 0L || size == 0 || frames.size >= 30_000) return null
                         frames += PreviewFrame(timeUs / 1000, size)
                         timeUs += durationUs
@@ -61,7 +68,8 @@ internal class PreviewIndex private constructor(private val frames: List<Preview
                     }
                 }
             }
-            return null
+            if (!vod || !keyframes || !end || frames.isEmpty() || durationUs != 0L) return null
+            return PreviewIndex(frames, timeUs / 1000)
         }
     }
 }
@@ -97,6 +105,13 @@ internal class PreviewSource private constructor(private val base: HttpUrl, priv
                         response.use {
                             val body = it.body ?: return@use null
                             if (!it.isSuccessful || body.contentLength() > limit) return@use null
+                            // Обычный многомегабайтный seg-1 вместо короткого clipFrom
+                            // показал бы начало фильма даже при запросе финальных титров.
+                            if (range && it.code == 206) {
+                                val header = it.header("Content-Range") ?: return@use null
+                                val total = header.substringAfter('/').toLongOrNull() ?: return@use null
+                                if (!header.startsWith("bytes 0-") || total !in 1..limit + 1024L * 1024) return@use null
+                            }
                             val source = body.source()
                             if (source.request(limit + 1L)) null else source.readByteArray()
                         }

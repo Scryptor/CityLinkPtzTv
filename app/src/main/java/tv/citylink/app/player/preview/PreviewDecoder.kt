@@ -23,7 +23,7 @@ internal class PreviewDecoder : Closeable {
     private var codec: MediaCodec? = null
     private var pixels = IntArray(0)
 
-    fun decode(bytes: ByteArray): Bitmap? {
+    fun decode(bytes: ByteArray, expectedBytes: Int): Bitmap? {
         if (bytes.size < 5 * TsExtractor.TS_PACKET_SIZE) return null
         // Видеокадр может занимать несколько PES. Границу кадра находит Media3.
         val extractor = MediaExtractorCompat(
@@ -44,6 +44,9 @@ internal class PreviewDecoder : Closeable {
             extractor.selectTrack(track)
             if (extractor.sampleSize !in 1L..PreviewSource.MAX_FRAME_BYTES.toLong() ||
                 extractor.sampleFlags and MediaCodec.BUFFER_FLAG_KEY_FRAME == 0) return null
+            // Размер из индекса включает служебные данные TS. Если сервер отдал
+            // другой клип (например, начало фильма), не кешируем чужой кадр.
+            if (extractor.sampleSize !in (expectedBytes * 9L / 10 - 2048)..(expectedBytes + 2048L)) return null
             val decoder = codec ?: start(extractor.getTrackFormat(track)) ?: return null
             val input = decoder.dequeueInputBuffer(50_000)
             if (input < 0) return null
@@ -126,7 +129,8 @@ internal class PreviewDecoder : Closeable {
     }
 
     override fun close() {
-        codec?.release()
+        val old = codec
         codec = null
+        old?.release()
     }
 }

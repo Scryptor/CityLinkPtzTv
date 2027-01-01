@@ -3,6 +3,7 @@ package tv.citylink.app.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -10,6 +11,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -70,6 +75,8 @@ class TvSeekPreviewTest {
         repeat(2) {
             ui.runOnIdle { target.value = 1_000 }
             ui.waitUntil(5000) { center().red > 0.75f }
+            ui.mainClock.advanceTimeBy(400)
+            assertTrue(center().red > 0.9f)
             ui.runOnIdle { target.value = null }
             assertTrue(center().blue > 0.95f)
         }
@@ -84,5 +91,36 @@ class TvSeekPreviewTest {
         release.countDown()
         ui.waitUntil(3000) { client.dispatcher.runningCallsCount() == 0 }
         assertTrue(center().blue > 0.95f)
+    }
+
+    @Test fun stoppingCancelsIndexWithoutWaitingForAnotherFrame() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        val started = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            started.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.sleep(10)
+            if (chain.call().isCanceled()) cancelled.countDown()
+            throw java.io.IOException("stopped")
+        }.build()
+        ui.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        ui.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                TvSeekPreview(client, "http://stream1.karelia.pro/hls/01/a.mp4/index.m3u8", null, 0, ready = true)
+            }
+        }
+        ui.mainClock.advanceTimeBy(1200)
+        assertTrue(started.await(3, TimeUnit.SECONDS))
+        // После ON_STOP кадры композиции могут уже не приходить.
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+            assertTrue(cancelled.await(500, TimeUnit.MILLISECONDS))
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
     }
 }

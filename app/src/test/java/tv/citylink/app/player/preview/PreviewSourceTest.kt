@@ -36,13 +36,25 @@ class PreviewSourceTest {
     }
 
     @Test fun rejectsIncompleteUnsafeOrUnsupportedIndexes() {
-        for (bad in listOf("", playlist.dropLast(1), playlist.replace("I-FRAMES-ONLY","OTHER"),
+        for (bad in listOf("", playlist.dropLast(1), playlist + "\n#EXTINF:2,",
+            playlist.replace("#EXT-X-I-FRAMES-ONLY", "#EXT-X-I-FRAMES-ONLY-incorrect"), playlist.replace("I-FRAMES-ONLY","OTHER"),
             playlist.replace("1.210","NaN"), playlist.replace("1.210","-1.210"),
             playlist.replace("564@","-564@"), playlist.replace("564@","2147483648@"),
             playlist.replace("#EXT-X-BYTERANGE:564@86292",""),
             playlist.replace("#EXTM3U","#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"abc\""),
             playlist.replace("seg-950-v1-a1.ts\n#EXT-X-ENDLIST","#EXT-X-ENDLIST"),
         )) assertNull(bad, PreviewIndex.parse(bad))
+    }
+
+    @Test fun clipMustNotSilentlyReturnTheOriginalTenSecondSegment() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-94403/5808824").setBody("x".repeat(94_404)))
+            server.enqueue(MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes 10-94413/128000").setBody("x".repeat(94_404)))
+            val source = server.source()
+            repeat(2) { assertNull(source.load(PreviewFrame(4_500_000, 78_020))) }
+        }
     }
 
     @Test fun onlyKnownDirectVodMayCreateRequests() {

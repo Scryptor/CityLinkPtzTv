@@ -15,8 +15,9 @@ class PreviewDecoderTest {
             .use { it.readBytes() }
         PreviewDecoder().use { decoder ->
             repeat(3) {
-                assertNull(decoder.decode(bytes.copyOf(200)))
-                val frame = checkNotNull(decoder.decode(bytes))
+                assertNull(decoder.decode(bytes.copyOf(200), 1128))
+                assertNull(decoder.decode(bytes, 130_000))
+                val frame = checkNotNull(decoder.decode(bytes, 1128))
                 assertEquals(5 * frame.height, 3 * frame.width)
                 val pixel = frame.getPixel(frame.width / 2, frame.height / 2)
                 assertTrue(Color.red(pixel) > 200 && Color.green(pixel) < 60 && Color.blue(pixel) < 60)

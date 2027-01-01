@@ -148,7 +148,7 @@ fun PlayerScreen(nav: NavHostController, entry: NavBackStackEntry) {
             if (!touchLayout && !state.exit && !state.modalVisible) {
                 TvSeekPreview(
                     container.okHttp, player.currentMediaItem?.localConfiguration?.uri?.toString(),
-                    state.seekTarget, state.positionMs,
+                    state.seekTarget, state.positionMs, ready = !state.buffering,
                 )
             }
             Box(Modifier.fillMaxSize().onTouchClick(onClick = vm::onVideoTap))
