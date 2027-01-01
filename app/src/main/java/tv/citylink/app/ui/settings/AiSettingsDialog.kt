@@ -104,19 +104,15 @@ private fun AiSettingsDialog(
                 .background(Palette.Surface, RoundedCornerShape(20.dp)).padding(if (phone) 16.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFA0E6B1))
-                Text("AI-обзоры", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
-                ActionButton(if (editing) "Назад" else "Готово", back)
-            }
             if (editing) {
-                AiKeySetup(ai, model, (if (hasKey == true) "Заменить ключ " else "Добавить ключ ") + model.provider.title) {
+                AiKeySetup(ai, model, replacing = hasKey == true, onBack = back) {
                     hasKey = true
                     status = "Ключ проверен и сохранён"
                     problem = null
                     editing = false
                 }
             } else {
+                AiSettingsHeader("Готово", back)
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (phone) Text("AI-обзоры и поиск частей фильма", color = Palette.Text)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,6 +170,15 @@ private fun AiSettingsDialog(
         hasKey = false
         status = "Ключ удалён с устройства"
         problem = null
+    }
+}
+
+@Composable
+internal fun AiSettingsHeader(action: String, back: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFA0E6B1))
+        Text("AI-обзоры", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
+        ActionButton(action, back)
     }
 }
 

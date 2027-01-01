@@ -3,6 +3,8 @@ package tv.citylink.app.ui.settings
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -18,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,8 +35,11 @@ import tv.citylink.app.data.AiReviewError
 import tv.citylink.app.data.AiReviews
 import tv.citylink.app.data.AiModel
 import tv.citylink.app.data.AiProvider
+import tv.citylink.app.player.isUgoosX4q
 import tv.citylink.app.ui.components.ActionButton
+import tv.citylink.app.ui.components.isTelevision
 import tv.citylink.app.ui.components.requestFocusWhenReady
+import tv.citylink.app.ui.phone.LocalPhone
 import tv.citylink.app.ui.theme.Palette
 
 // На Android TV обработчик OPEN_DOCUMENT часто оказывается заглушкой.
@@ -43,9 +49,33 @@ private object PickKeyFile : ActivityResultContracts.GetContent() {
         Intent.createChooser(super.createIntent(context, input), "Файл с ключом GigaChat")
 }
 
+@Composable
+internal fun AiKeySetup(
+    ai: AiReviews, model: AiModel, replacing: Boolean, message: String? = null,
+    choosing: Boolean = false, onBack: (() -> Unit)? = null, onRemove: (() -> Unit)? = null, onSaved: () -> Unit,
+) {
+    // Some set-top boxes run regular Android and do not advertise Leanback.
+    val touchscreen = LocalContext.current.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) &&
+        LocalConfiguration.current.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH
+    val transfer = if (!LocalPhone.current && (isTelevision() || isUgoosX4q() || !touchscreen)) ai.keyTransfer else null
+    var manual by remember(ai, model) { mutableStateOf(false) }
+    val title = if (replacing) "Заменить ключ" else "Добавить ключ"
+    if (transfer != null && !manual) {
+        // Пока модель выбирают, приём ключа с другого устройства должен быть закрыт.
+        if (!choosing) AiKeyTransferPanel(transfer, model, title, message, { manual = true }, onBack, onSaved)
+    } else {
+        if (onBack != null) AiSettingsHeader("Назад", onBack)
+        ManualKeySetup(ai, model, message ?: "$title ${model.provider.title}",
+            onTransfer = if (transfer != null) ({ manual = false }) else null,
+            onRemove = onRemove.takeIf { replacing }, onSaved = onSaved)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiKeySetup(ai: AiReviews, model: AiModel, message: String?, onRemove: (() -> Unit)? = null, onSaved: () -> Unit) {
+private fun ManualKeySetup(
+    ai: AiReviews, model: AiModel, title: String, onTransfer: (() -> Unit)?, onRemove: (() -> Unit)?, onSaved: () -> Unit,
+) {
     val cloud = model.provider == AiProvider.CLOUD
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -99,7 +129,7 @@ internal fun AiKeySetup(ai: AiReviews, model: AiModel, message: String?, onRemov
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(message ?: ("Заменить ключ " + model.provider.title), color = Palette.Text, style = MaterialTheme.typography.titleLarge)
+        Text(title, color = Palette.Text, style = MaterialTheme.typography.titleLarge)
         Text(if (cloud) "Вставьте Key Secret из Foundation Models без слова Bearer. Проверка отправит «OK» выбранной модели. Ключ сохранится зашифрованным на этом устройстве." else "Вставьте ключ для физлиц из кабинета Сбера или выберите файл .txt. Перед сохранением приложение проверит ключ и зашифрует его на этом устройстве.",
             color = Palette.TextDim, style = MaterialTheme.typography.bodyLarge)
         BasicTextField(
@@ -136,7 +166,8 @@ internal fun AiKeySetup(ai: AiReviews, model: AiModel, message: String?, onRemov
                 }
             })
             ActionButton(if (saving) "Проверяем…" else "Сохранить", ::save, primary = true)
-            if (message == null && onRemove != null) ActionButton("Удалить ключ", { if (!saving) confirming = true })
+            if (onTransfer != null) ActionButton("К QR-коду", { if (!saving) onTransfer() })
+            if (onRemove != null) ActionButton("Удалить ключ", { if (!saving) confirming = true })
         }
         problem?.let { Text(it, color = Palette.Gold) }
         Text("Сайты получают название или ID фильма и год. Выбранный сервис получает название, год, тип, жанры, начало описания и фрагменты отзывов. Для поиска частей отправляются только названия и годы фильмов. История просмотра остаётся на устройстве.",

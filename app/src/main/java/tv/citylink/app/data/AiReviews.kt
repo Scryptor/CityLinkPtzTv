@@ -45,7 +45,26 @@ enum class AiStage { SEARCHING, WRITING, RETRYING }
 
 open class AiReviewError(val explanation: String, val needsKey: Boolean = false) : Exception(explanation)
 
+fun interface AiKeyTransfer {
+    /** Возврат только после успешной записи. Отмена закрывает сокеты и прерывает проверку. */
+    suspend fun receive(model: AiModel, show: (AiKeyTransferState) -> Unit)
+}
+
+enum class AiKeyPhase { WAITING, CONNECTED, CHECKING, DISCONNECTED }
+
+data class AiKeyTransferState(
+    val url: String,
+    val qrCode: Array<BooleanArray>,
+    val code: String,
+    val expiresAtElapsedMs: Long,
+    val phase: AiKeyPhase = AiKeyPhase.WAITING,
+    val problem: String? = null,
+) {
+    override fun toString() = "AiKeyTransferState(phase=$phase)"
+}
+
 interface AiReviews {
+    val keyTransfer: AiKeyTransfer? get() = null
     suspend fun hasKey(provider: AiProvider = AiProvider.SBER): Boolean
     suspend fun checkKey(model: AiModel = AiModel.ULTRA)
     /** Сохраняет ключ после проверки. Пустая строка удаляет только ключ выбранного сервиса. */

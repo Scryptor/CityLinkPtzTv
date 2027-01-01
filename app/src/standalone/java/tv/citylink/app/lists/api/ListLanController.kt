@@ -81,7 +81,7 @@ internal class ListLanController(
     }
 }
 
-private fun ConnectivityManager.localNetwork(): Flow<ListNetwork?> = callbackFlow {
+internal fun ConnectivityManager.localNetwork(): Flow<ListNetwork?> = callbackFlow {
     val callback = object : ConnectivityManager.NetworkCallback() {
         private var active: Network? = null
         private var allowed = false

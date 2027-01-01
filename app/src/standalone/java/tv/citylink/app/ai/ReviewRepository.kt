@@ -3,6 +3,8 @@ package tv.citylink.app.ai
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -28,7 +30,8 @@ internal fun createAiReviews(context: Context, http: OkHttpClient): ReviewReposi
         .retryOnConnectionFailure(false).build()
     val cloud = giga.newBuilder().callTimeout(120, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
     return ReviewRepository(ReviewKey(context), OnlineOpinions(sites), GigaReviews(giga),
-        cloud = AiAccount(ReviewKey(context, "citylink.ai.cloudru", "cloud_auth"), CloudChat(cloud)))
+        cloud = AiAccount(ReviewKey(context, "citylink.ai.cloudru", "cloud_auth"), CloudChat(cloud)),
+        context = context.applicationContext)
 }
 
 internal interface KeyAccess {
@@ -57,7 +60,9 @@ internal class ReviewRepository(
     ai: GigaReviews,
     private val now: () -> Long = System::currentTimeMillis,
     private val cloud: AiAccount? = null,
+    context: Context? = null,
 ) : AiReviews {
+    override val keyTransfer = context?.let { LocalKeyTransfer(it, ::configure) }
     private val sber = AiAccount(keys, ai)
     private fun account(provider: AiProvider) = when (provider) {
         AiProvider.SBER -> sber
@@ -134,7 +139,11 @@ internal class ReviewRepository(
                 request(provider, checking = true) { client.checkKey(value, model) }
             } else client.clear()
             try {
+                currentCoroutineContext().ensureActive()
                 keys.write(value)
+            } catch (e: CancellationException) {
+                client.clear()
+                throw e
             } catch (_: Exception) {
                 client.clear()
                 throw AiReviewError("Не удалось изменить ключ на устройстве.", true)

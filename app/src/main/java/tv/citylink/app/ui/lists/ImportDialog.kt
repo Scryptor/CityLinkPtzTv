@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -14,9 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -31,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import tv.citylink.app.data.*
 import tv.citylink.app.ui.components.ActionButton
 import tv.citylink.app.ui.components.FilterChip
+import tv.citylink.app.ui.components.TransferCode
 import tv.citylink.app.ui.components.requestFocusWhenReady
 import tv.citylink.app.ui.home.ConfirmDialog
 import tv.citylink.app.ui.phone.LocalPhone
@@ -215,22 +212,6 @@ private fun InputStream.boundedBytes(): ByteArray {
     }
     require(n in 1..MAX_LIST_BYTES)
     return buffer.copyOf(n)
-}
-
-/** Четыре свободных модуля по краям. Целые пиксели сохраняют резкие границы на экранах разной плотности. */
-@Composable
-private fun TransferCode(bits: Array<BooleanArray>) {
-    Canvas(Modifier.size(164.dp)) {
-        drawRect(Color.White)
-        val unit = (size.minDimension.toInt() / (bits.size + 8)).coerceAtLeast(1)
-        val inset = (size.minDimension.toInt() - bits.size * unit) / 2
-        val square = Size(unit.toFloat(), unit.toFloat())
-        bits.forEachIndexed { y, row ->
-            row.forEachIndexed { x, dark ->
-                if (dark) drawRect(Color.Black, Offset((inset + x * unit).toFloat(), (inset + y * unit).toFloat()), square)
-            }
-        }
-    }
 }
 
 @Composable

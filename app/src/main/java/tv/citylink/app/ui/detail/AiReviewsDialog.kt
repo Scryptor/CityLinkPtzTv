@@ -153,7 +153,8 @@ internal fun AiReviewsDialog(
                 }
                 Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
                 if (editing) {
-                    AiKeySetup(ai, model, error?.explanation?.takeIf { error?.needsKey == true }, onRemove = onDismiss,
+                    AiKeySetup(ai, model, replacing = error?.needsKey != true, choosing = choosing,
+                        message = error?.explanation?.takeIf { error?.needsKey == true }, onRemove = onDismiss,
                         onSaved = { editing = false; attempt++ })
                 } else {
                     val title = content.title + if (content.year > 0) " · ${content.year}" else ""

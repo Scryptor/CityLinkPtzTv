@@ -1,5 +1,6 @@
 package tv.citylink.app.ui.detail
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.Key
@@ -9,14 +10,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import tv.citylink.app.data.*
 import tv.citylink.app.data.api.dto.ContentDto
+import tv.citylink.app.player.isUgoosX4q
+import tv.citylink.app.ui.components.isTelevisionDevice
 import tv.citylink.app.ui.theme.CityLinkTheme
 
 @OptIn(ExperimentalTestApi::class)
@@ -37,8 +42,9 @@ class AiReviewsUiTest {
     private val requests = mutableListOf<Boolean>()
     private var reply: suspend () -> AiSummary = { summary }
 
-    private fun open(pending: AiStage = AiStage.WRITING) {
+    private fun open(pending: AiStage = AiStage.WRITING, transfer: AiKeyTransfer? = null) {
         val repo = object : AiReviews {
+            override val keyTransfer = transfer
             override suspend fun hasKey(provider: AiProvider) = true
             override suspend fun checkKey(model: AiModel) {}
             override suspend fun configure(key: String, model: AiModel) {}
@@ -183,5 +189,33 @@ class AiReviewsUiTest {
         compose.onNodeWithText("Сначала укажите ключ.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Закрыть AI").performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test fun tvModelPickerStopsOldSessionAndNewKeyRetriesTheRightReview() {
+        assumeTrue(InstrumentationRegistry.getInstrumentation().targetContext.isTelevisionDevice() || isUgoosX4q())
+        val started = mutableListOf<AiModel>()
+        var stopped = 0
+        val finish = CompletableDeferred<Unit>()
+        reply = { throw AiReviewError("Нужен ключ", true) }
+        open(transfer = AiKeyTransfer { model, show ->
+            started += model
+            show(AiKeyTransferState("http://192.168.1.10:12345", Array(33) { BooleanArray(33) },
+                "123456", SystemClock.elapsedRealtime() + 300_000))
+            try { finish.await() } finally { stopped++ }
+        })
+        compose.onNodeWithText("123 456").assertIsDisplayed()
+        compose.onNodeWithText("Не закрывайте это окно до завершения настройки.").assertIsDisplayed()
+        compose.onNodeWithText("3 Ultra ▾").performClick()
+        compose.runOnIdle { assertEquals(1, stopped) }
+        compose.onNodeWithText("Cloud.ru").performClick()
+        compose.onNodeWithText("4 708B").performClick()
+        compose.onNodeWithText("123 456").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(AiModel.ULTRA, AiModel.FOUR), started)
+            reply = { summary }
+            finish.complete(Unit)
+        }
+        compose.onNodeWithText(summary.paragraphs.first()).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(AiModel.ULTRA, AiModel.FOUR, AiModel.FOUR), models) }
     }
 }
