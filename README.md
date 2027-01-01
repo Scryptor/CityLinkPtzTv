@@ -20,6 +20,10 @@
 
 [Установка через ADB, проверка SHA-256 и обновление старых версий](https://github.com/Scryptor/CityLinkPtzTv/wiki/Установка-и-обновление) · [SHA256SUMS](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/SHA256SUMS)
 
+## Прямой эфир на приставках
+
+В [версии 1.0.0](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v1.0.0) для [превью и просмотра телеканалов](https://github.com/Scryptor/CityLinkPtzTv/wiki/ТВ) на ARM-приставках используется встроенный LibVLC. Программное декодирование помогает, когда на некоторых каналах замирает изображение. Устанавливать VLC отдельно или менять настройки не нужно. Плеер фильмов и сериалов остался прежним.
+
 ## Боковое меню на ТВ и планшетах
 
 В [версии 0.1.41](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v0.1.41) меню раскрывается поверх каталога. Постеры остаются на месте.
