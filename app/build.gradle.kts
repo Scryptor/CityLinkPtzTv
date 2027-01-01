@@ -62,7 +62,7 @@ android {
     }
 
     packaging {
-        // LibVLC is used for IPTV on the ARM-based X4Q. Other devices use ExoPlayer.
+        // Local uses LibVLC for live TV on ARM TVs and set-top boxes. x86 keeps ExoPlayer.
         jniLibs.excludes += setOf(
             "lib/x86/libvlc.so", "lib/x86/libvlcjni.so",
             "lib/x86_64/libvlc.so", "lib/x86_64/libvlcjni.so",
