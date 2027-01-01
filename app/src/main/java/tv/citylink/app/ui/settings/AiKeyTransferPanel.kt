@@ -170,7 +170,7 @@ private fun BrowserStatus(state: AiKeyTransferState) {
             Triple(Icons.Outlined.Devices, "Браузер подключён",
                 "Вставьте ключ в браузере и нажмите «Проверить и сохранить».")
         }
-        AiKeyPhase.CHECKING -> Triple(Icons.Outlined.HourglassTop, "Ключ получен. Проверяем доступ…", null)
+        AiKeyPhase.CHECKING -> Triple(Icons.Outlined.HourglassTop, "Проверяем доступ…", null)
         AiKeyPhase.DISCONNECTED -> Triple(Icons.Outlined.WifiOff, "Связь с браузером потеряна",
             "Вернитесь на ту же страницу в браузере или нажмите «Новый код» на телевизоре.")
         AiKeyPhase.WAITING -> return
