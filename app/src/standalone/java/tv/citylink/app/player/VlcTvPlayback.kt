@@ -184,6 +184,11 @@ internal class VlcTvPlayback private constructor(
         fun create(context: Context, preview: Boolean): VlcTvPlayback? {
             var library: LibVLC? = null
             return try {
+                // LibVLC 3.6.1 вызывает System.exit при ошибке загрузки JNI.
+                // Загружаем библиотеки заранее, чтобы вернуть управление ExoPlayer.
+                System.loadLibrary("c++_shared")
+                System.loadLibrary("vlc")
+                System.loadLibrary("vlcjni")
                 val core = LibVLC(context, mutableListOf("--network-caching=1800", "--no-video-title-show", "--stats"))
                 library = core
                 VlcTvPlayback(core, context, preview)
