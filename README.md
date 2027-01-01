@@ -2,7 +2,7 @@
 
 Фильмы, сериалы, аниме, мультфильмы, прямой эфир и дворовые камеры Ситилинка на **Android TV, планшетах и телефонах Android**. Приложение работает напрямую с сервисами провайдера. Библиотека, списки просмотра и прогресс хранятся на устройстве.
 
-**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Боковое меню](#боковое-меню-на-тв-и-планшетах) · [Выбор версии фильма](#выбор-версии-фильма) · [Пульт](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт) · [Телефон](#на-телефоне) · [Руководство](https://github.com/Scryptor/CityLinkPtzTv/wiki)
+**[Скачать APK](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/app-standalone-release.apk)** · [Что нового](https://github.com/Scryptor/CityLinkPtzTv/releases/latest) · [Установка](#установка) · [Перемотка](#перемотка-с-кадрами-на-тв) · [Боковое меню](#боковое-меню-на-тв-и-планшетах) · [Выбор версии фильма](#выбор-версии-фильма) · [Пульт](https://github.com/Scryptor/CityLinkPtzTv/wiki/Пульт) · [Телефон](#на-телефоне) · [Руководство](https://github.com/Scryptor/CityLinkPtzTv/wiki)
 
 [![Главная CityLinkTV Local с начатыми фильмами и продолжением по спискам](screenshots/home.jpg)](https://github.com/Scryptor/CityLinkPtzTv/wiki/CityLinkTV)
 
@@ -19,6 +19,12 @@
 С версии 0.1.26 приложение проверяет релизы на GitHub, загружает обновление в фоне и сверяет контрольную сумму и подпись. Установку подтверждаете вы. Чтобы проверить обновления вручную, откройте **Настройки** и нажмите кнопку в строке **Версия**, даже если там написано **Версия актуальна**.
 
 [Установка через ADB, проверка SHA-256 и обновление старых версий](https://github.com/Scryptor/CityLinkPtzTv/wiki/Установка-и-обновление) · [SHA256SUMS](https://github.com/Scryptor/CityLinkPtzTv/releases/latest/download/SHA256SUMS)
+
+## Перемотка с кадрами на ТВ
+
+С [версии 1.2.0](https://github.com/Scryptor/CityLinkPtzTv/releases/tag/v1.2.0) можно найти нужную сцену по картинке. Во время фильма или серии скройте панель кнопкой **Назад**, если она открыта, и удерживайте **←** или **→**. Кадры меняются на весь экран, а шкала показывает точное время перехода. Отпустите стрелку, чтобы продолжить с выбранного места.
+
+Если кадры недоступны или запаздывают, фон слегка темнеет. Стрелки и ускорение работают как обычно. [Управление плеером](https://github.com/Scryptor/CityLinkPtzTv/wiki/Плеер).
 
 ## Ключ для AI-обзоров с телефона или компьютера
 
