@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +35,13 @@ internal class PreviewFrames(url: String, client: OkHttpClient) {
     }
 
     suspend fun display(session: PreviewSession, show: (Long, Bitmap) -> Unit) {
-        val keys = prepare() ?: return
+        val keys = prepare() ?: run {
+            if (source == null) return
+            // При коротком нажатии слой исчезнет раньше. Во время длинного
+            // удержания один раз проверим, восстановилась ли связь.
+            delay(1_000)
+            prepare()
+        } ?: return
         val decoder = PreviewDecoder()
         try {
             session.run(

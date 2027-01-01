@@ -31,6 +31,16 @@ import java.util.concurrent.atomic.AtomicInteger
 class TvSeekPreviewTest {
     @get:Rule val ui = createComposeRule()
 
+    private val playlist = """
+        #EXTM3U
+        #EXT-X-PLAYLIST-TYPE:VOD
+        #EXT-X-I-FRAMES-ONLY
+        #EXTINF:10.000,
+        #EXT-X-BYTERANGE:1128@0
+        seg-1-v1-a1.ts
+        #EXT-X-ENDLIST
+    """.trimIndent()
+
     private fun center(): Color {
         val pixels = ui.onRoot().captureToImage().toPixelMap()
         return pixels[pixels.width / 2, pixels.height / 2]
@@ -39,15 +49,6 @@ class TvSeekPreviewTest {
     @Test fun displaysThenReusesFrameAndNeverLeaksItToANewMovie() {
         val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open("preview-red.ts")
             .use { it.readBytes() }
-        val playlist = """
-            #EXTM3U
-            #EXT-X-PLAYLIST-TYPE:VOD
-            #EXT-X-I-FRAMES-ONLY
-            #EXTINF:10.000,
-            #EXT-X-BYTERANGE:1128@0
-            seg-1-v1-a1.ts
-            #EXT-X-ENDLIST
-        """.trimIndent()
         val reads = AtomicInteger()
         val other = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -122,5 +123,31 @@ class TvSeekPreviewTest {
         } finally {
             ui.mainClock.autoAdvance = true
         }
+    }
+
+    @Test fun temporaryIndexFailureRecoversDuringTheSameHold() {
+        val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open("preview-red.ts")
+            .use { it.readBytes() }
+        val attempts = AtomicInteger()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val index = chain.request().url.encodedPath.endsWith(".m3u8")
+            if (index && attempts.incrementAndGet() == 1) throw java.io.IOException("offline")
+            val body = if (index) playlist.encodeToByteArray() else bytes
+            Response.Builder().request(chain.request()).code(200).message("OK")
+                .protocol(Protocol.HTTP_1_1).body(body.toResponseBody()).build()
+        }.build()
+        val target = mutableStateOf(1_000L)
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                TvSeekPreview(client, "http://stream1.karelia.pro/hls/01/a.mp4/index.m3u8", target.value, 0)
+            }
+        }
+        ui.waitUntil(3000) { attempts.get() == 1 && client.dispatcher.runningCallsCount() == 0 }
+        repeat(5) {
+            ui.runOnIdle { target.value += 1_000 }
+            ui.mainClock.advanceTimeBy(250)
+        }
+        ui.waitUntil(3000) { center().red > 0.75f }
+        assertEquals(2, attempts.get())
     }
 }
