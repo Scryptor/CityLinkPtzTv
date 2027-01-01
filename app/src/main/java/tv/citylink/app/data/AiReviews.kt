@@ -56,7 +56,6 @@ data class AiKeyTransferState(
     val url: String,
     val qrCode: Array<BooleanArray>,
     val code: String,
-    val expiresAtElapsedMs: Long,
     val phase: AiKeyPhase = AiKeyPhase.WAITING,
     val problem: String? = null,
 ) {

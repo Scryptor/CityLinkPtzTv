@@ -1,6 +1,5 @@
 package tv.citylink.app.ui.settings
 
-import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -57,7 +56,6 @@ class AiSettingsUiTest {
 
     private fun session() = AiKeyTransferState(
         "http://192.168.199.201:65535", Array(33) { BooleanArray(33) }, "012345",
-        SystemClock.elapsedRealtime() + 300_000,
     )
 
     @Test fun tvOpensOnlyWhenEditingAndShowsAddressDirectlyUnderQr() {

@@ -1,6 +1,5 @@
 package tv.citylink.app.ui.settings
 
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +10,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.runtime.*
@@ -22,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -32,7 +31,6 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import tv.citylink.app.data.AiKeyPhase
@@ -82,6 +80,14 @@ internal fun AiKeyTransferPanel(
     }
 
     val active = session
+    if (active != null) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
+    }
     val checking = active?.phase == AiKeyPhase.CHECKING
     val waiting = active?.phase == AiKeyPhase.WAITING
     val mint = Color(0xFFA0E6B1)
@@ -116,7 +122,6 @@ internal fun AiKeyTransferPanel(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.AutoAwesome, null, Modifier.size(22.dp), tint = mint)
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Palette.Text)
-                        if (active != null && !checking) TransferCountdown(active.expiresAtElapsedMs)
                     }
                     Text(model.label, style = MaterialTheme.typography.titleMedium, color = mint)
                     when {
@@ -187,20 +192,4 @@ private fun BrowserStatus(state: AiKeyTransferState) {
             if (hint != null) Text(hint, color = Palette.TextDim, style = MaterialTheme.typography.bodyLarge)
         }
     }
-}
-
-@Composable
-private fun TransferCountdown(deadline: Long) {
-    fun remaining() = (deadline - SystemClock.elapsedRealtime() + 999).coerceAtLeast(0) / 1000
-    var seconds by remember(deadline) { mutableLongStateOf(remaining()) }
-    LaunchedEffect(deadline) {
-        while (seconds > 0) {
-            delay(1000)
-            seconds = remaining()
-        }
-    }
-    Icon(Icons.Outlined.Timer, null, Modifier.size(17.dp), tint = Palette.TextDim)
-    val minutes = (seconds / 60).toString().padStart(2, '0')
-    val rest = (seconds % 60).toString().padStart(2, '0')
-    Text("$minutes:$rest", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
 }

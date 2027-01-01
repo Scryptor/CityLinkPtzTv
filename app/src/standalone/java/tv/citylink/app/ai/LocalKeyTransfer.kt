@@ -2,7 +2,6 @@ package tv.citylink.app.ai
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.os.SystemClock
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
 import kotlinx.coroutines.*
@@ -58,19 +57,18 @@ internal class LocalKeyTransfer(
                 KeyHttpServer(network, asset, session::submit).use { server ->
                     val bits = Encoder.encode(server.url + "/#" + session.secret, ErrorCorrectionLevel.M).matrix
                     val qr = Array(bits.height) { y -> BooleanArray(bits.width) { x -> bits[x, y].toInt() == 1 } }
-                    val initial = AiKeyTransferState(server.url, qr, session.code, SystemClock.elapsedRealtime() + LIFETIME)
-                    withTimeoutOrNull(LIFETIME) {
-                        val updates = launch(Dispatchers.Main) {
-                            progress.collectLatest {
-                                show(initial.copy(phase = it.phase, problem = it.problem))
-                                if (it.phase == AiKeyPhase.CONNECTED) {
-                                    delay(18_000)
-                                    show(initial.copy(phase = AiKeyPhase.DISCONNECTED))
-                                }
+                    val initial = AiKeyTransferState(server.url, qr, session.code)
+                    // Приём доступен всё время, пока пользователь держит окно открытым.
+                    val updates = launch(Dispatchers.Main) {
+                        progress.collectLatest {
+                            show(initial.copy(phase = it.phase, problem = it.problem))
+                            if (it.phase == AiKeyPhase.CONNECTED) {
+                                delay(18_000)
+                                show(initial.copy(phase = AiKeyPhase.DISCONNECTED))
                             }
                         }
-                        try { server.serve() } finally { updates.cancel() }
-                    } ?: throw AiReviewError("Время ожидания истекло. Обновите код.")
+                    }
+                    try { server.serve() } finally { updates.cancel() }
                     if (!session.saved) throw AiReviewError(KeySetupSession.LOCKED)
                 }
             } finally {
@@ -85,7 +83,6 @@ internal class LocalKeyTransfer(
     private class Progress(val phase: AiKeyPhase, val problem: String?)
 
     private companion object {
-        const val LIFETIME = 300_000L
         const val OFFLINE = "Подключите телевизор к домашней сети по Wi-Fi или кабелю."
     }
 }

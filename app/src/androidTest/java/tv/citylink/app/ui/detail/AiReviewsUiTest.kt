@@ -1,6 +1,5 @@
 package tv.citylink.app.ui.detail
 
-import android.os.SystemClock
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.Key
@@ -200,7 +199,7 @@ class AiReviewsUiTest {
         open(transfer = AiKeyTransfer { model, show ->
             started += model
             show(AiKeyTransferState("http://192.168.1.10:12345", Array(33) { BooleanArray(33) },
-                "123456", SystemClock.elapsedRealtime() + 300_000))
+                "123456"))
             try { finish.await() } finally { stopped++ }
         })
         compose.onNodeWithText("123 456").assertIsDisplayed()
